@@ -1,0 +1,12 @@
+services:
+  backend:
+    image: opendesign-backend:server
+    build:
+      context: .
+      dockerfile: backend-py/Dockerfile
+
+  web:
+    image: opendesign-web:server
+    build:
+      context: .
+      dockerfile: Dockerfile

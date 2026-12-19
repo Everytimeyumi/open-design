@@ -1,0 +1,12 @@
+{
+  "name": "opendesign",
+  "owner": { "name": "OpenDesign" },
+  "plugins": [
+    {
+      "name": "opendesign-skills",
+      "source": "./plugins/opendesign-skills",
+      "description": "在 OpenDesign 画布上创作，查找创作技能并协助作者准备投稿。",
+      "version": "0.1.0"
+    }
+  ]
+}

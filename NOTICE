@@ -1,0 +1,21 @@
+openDesign
+Copyright 2026 EveryTime玉米
+
+This product is licensed under the Apache License, Version 2.0. See LICENSE.
+
+This product includes software developed by openDesign contributors.
+
+This product includes software derived from Open AI Canvas
+(https://github.com/ddcat-ai/open-ai-canvas), Copyright (c) 2026 ddcat and
+Open AI Canvas contributors, licensed under the MIT License. Derived protocol
+plugin packages retain the upstream MIT notice in their LICENSE files and in
+THIRD_PARTY_NOTICES.md.
+
+This product includes software developed by the AgentScope project
+(https://github.com/agentscope-ai/agentscope), licensed under the Apache
+License, Version 2.0.
+
+Third-party components and assets retain their own licenses and attribution.
+See THIRD_PARTY_NOTICES.md, web/public/welcome/credits.html,
+web/public/canvas/models/*.LICENSE.md, plugin-packages/*/LICENSE and
+plugins/opendesign-skills/LICENSE for the notices present in this repository.

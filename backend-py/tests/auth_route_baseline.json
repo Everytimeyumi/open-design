@@ -1,0 +1,1590 @@
+{
+  "routes": [
+    {
+      "method": "CONNECT",
+      "path": "/api/ai/custom",
+      "subject": "desktop"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/agent-clients/{client_id}",
+      "subject": "desktop"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/ai/custom",
+      "subject": "desktop"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/asset-folders/{folder_id}",
+      "subject": "business"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/assets/{asset_id}",
+      "subject": "business"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/assistant/agents/{agent_id}",
+      "subject": "desktop"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/assistant/sessions/{session_id}",
+      "subject": "desktop"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/canvas-folders/{folder_id}",
+      "subject": "business"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/canvas-projects/{canvas_id}",
+      "subject": "business"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/canvas-projects/{canvas_id}/drawings/{drawing_id}",
+      "subject": "business"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/canvas-workflows/{workflow_id}",
+      "subject": "desktop"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/creation-conversations/{conversation_id}",
+      "subject": "business"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/plugins/{plugin_id}",
+      "subject": "business"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/projects/{project_id}",
+      "subject": "business"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/projects/{project_id}/asset-folders/{folder_id}",
+      "subject": "business"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/projects/{project_id}/assets/{asset_id}",
+      "subject": "business"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/projects/{project_id}/canvas-links/{canvas_id}/units/{unit_id}",
+      "subject": "business"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/projects/{project_id}/canvases/{canvas_id}",
+      "subject": "business"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/projects/{project_id}/characters/{asset_id}/voice",
+      "subject": "business"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/projects/{project_id}/shots/{shot_id}",
+      "subject": "business"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/projects/{project_id}/shots/{shot_id}/assets/{reference_id}",
+      "subject": "business"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/projects/{project_id}/units/{unit_id}",
+      "subject": "business"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/resources/playback-cache",
+      "subject": "business"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/settings/prompt-templates/{operation}",
+      "subject": "business"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/skills/market/authorization",
+      "subject": "desktop"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/skills/{skill_id}",
+      "subject": "business"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/skills/{skill_id}/add",
+      "subject": "business"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/skills/{skill_id}/like",
+      "subject": "business"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/style-profiles/{profile_id}",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/agent-clients",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ai/custom",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/asset-folders",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assets/{asset_id}",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assistant/agents",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assistant/agents/options",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assistant/continuations",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assistant/generation-orders",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assistant/health",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assistant/history",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assistant/memory",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assistant/memory/long-term",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assistant/sessions",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assistant/settings",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assistant/status",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assistant/workspace",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/assistant/workspace/files",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/business/tools",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/canvas-folders",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/canvas-projects",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/canvas-projects/{canvas_id}",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/canvas-projects/{canvas_id}/drawings",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/canvas-projects/{canvas_id}/drawings/{drawing_id}",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/canvas-projects/{canvas_id}/events",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/canvas-projects/{canvas_id}/history",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/canvas-projects/{canvas_id}/history/{snapshot_id}",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/canvas-workflow-operations",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/canvas-workflow-runs/{run_id}",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/canvas-workflows",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/canvas-workflows/{workflow_id}",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/canvas-workflows/{workflow_id}/editor",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/canvas-workflows/{workflow_id}/runs",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/creation-conversations",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/creation-conversations/{conversation_id}",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/creation-runs",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/creation-runs/{run_id}",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/creation-runs/{run_id}/canvas-snapshot",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/features",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/health",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/health/live",
+      "subject": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/api/health/ready",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/health/startup",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/media-upscale/capabilities",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/openapi.yaml",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ops",
+      "subject": "ops"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ops/clients",
+      "subject": "ops"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ops/external-writes",
+      "subject": "ops"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ops/orders",
+      "subject": "ops"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/catalog",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/eagle-asset-connector/items",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/eagle-asset-connector/items/{itemId}/file",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/eagle-asset-connector/items/{itemId}/thumbnail",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/eagle-asset-connector/library",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/eagle/items",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/eagle/items/{itemId}/file",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/eagle/items/{itemId}/thumbnail",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/eagle/library",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/market/curated",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/market/readme",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/market/search",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/opendesign-plugin-eagle-asset-connector/items",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/opendesign-plugin-eagle-asset-connector/items/{itemId}/file",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/opendesign-plugin-eagle-asset-connector/items/{itemId}/thumbnail",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/opendesign-plugin-eagle-asset-connector/library",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/packages/enabled",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/status",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/updates",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/{plugin_id}/files/{file_path:path}",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/{plugin_id}/package",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/project-folders",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/asset-candidates",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/asset-folders",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/assets",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/canvases",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/canvases/{canvas_id}/production-context",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/chapter-apply-receipts",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/characters/{asset_id}",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/core",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/overview",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/units",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/units/{unit_id}",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/{project_id}/units/{unit_id}/workspace",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/appearance",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/appearance/assets/{slot}",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/resources",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/resources/storage-usage",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/resources/{resource_id}",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/resources/{resource_id}/file",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/settings/prompt-templates",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/added",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/market/authorization",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/market/catalog",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/market/public",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/market/publish-plans",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/market/publish-plans/{plan_id}",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/market/releases/{skill_id}/{release_id}",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/market/releases/{skill_id}/{release_id}/file",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/market/search",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/market/submissions",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/market/versions/{skill_id}",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/{skill_id}",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/{skill_id}/bundle",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/{skill_id}/file",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/{skill_id}/file/raw",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/{skill_id}/files",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/{skill_id}/search",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/style-profiles",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/system/version",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tasks",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tasks/by-operation/{operation_id}",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tasks/{task_id}",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tasks/{task_id}/logs",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tasks/{task_id}/text-deltas",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tasks/{task_id}/text-events",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/user-data/snapshot",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/video-subtitle-erase/capabilities",
+      "subject": "desktop"
+    },
+    {
+      "method": "GET",
+      "path": "/api/voice-profiles",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/workspace/bootstrap",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/api/workspace/model-config",
+      "subject": "business"
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "subject": "public"
+    },
+    {
+      "method": "HEAD",
+      "path": "/api/ai/custom",
+      "subject": "desktop"
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/api/ai/custom",
+      "subject": "desktop"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/ai/custom",
+      "subject": "desktop"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/asset-folders/{folder_id}",
+      "subject": "business"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/assets/folder",
+      "subject": "business"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/assistant/settings",
+      "subject": "desktop"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/creation-runs/{run_id}",
+      "subject": "business"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/projects/{project_id}",
+      "subject": "business"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/projects/{project_id}/asset-folders/{folder_id}",
+      "subject": "business"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/projects/{project_id}/assets/{asset_id}",
+      "subject": "business"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/projects/{project_id}/characters/{asset_id}",
+      "subject": "business"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/projects/{project_id}/folder",
+      "subject": "business"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/projects/{project_id}/units/reorder",
+      "subject": "business"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/projects/{project_id}/units/{unit_id}",
+      "subject": "business"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/projects/{project_id}/workflow-steps/{step_id}",
+      "subject": "business"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/resources/storage-usage",
+      "subject": "business"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/settings/prompt-templates/{operation}",
+      "subject": "business"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/style-profiles/{profile_id}",
+      "subject": "business"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/style-profiles/{profile_id}/favorite",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/__desktop/bridge",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/agent-clients",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/custom",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/models",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/request-urls",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/asset-folders",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assets/batch",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/agents",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/answer",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/cancel",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/chat",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/confirm",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/continuations",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/continuations/cancel",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/continuations/{cont_id}/manifest",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/explain",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/generation-orders/{proposal_id}/approve",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/host/restart",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/memory/clear",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/memory/compress",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/memory/long-term/clear",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/memory/long-term/reveal",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/runtime/continuations/{cont_id}/verify",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/sessions",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/sessions/activate",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/steer",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/turns/{turn_id}/proposals/{proposal_id}/production",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/turns/{turn_id}/proposals/{proposal_id}/run",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/turns/{turn_id}/undo",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/assistant/ui-session",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/canvas-projects/{canvas_id}/history/{snapshot_id}/restore",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/canvas-workflow-runs/{run_id}/cancel",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/canvas-workflow-runs/{run_id}/retry",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/canvas-workflow-runs/{run_id}/select-image",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/canvas-workflows",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/canvas-workflows/validate",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/canvas-workflows/{workflow_id}/runs",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/creation-conversations/import",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/creation-runs",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/creation-runs/{run_id}/canvas",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/creation-runs/{run_id}/canvas-commit",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/creation-runs/{run_id}/claim",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/creation-runs/{run_id}/execute",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/creation-runs/{run_id}/heartbeat",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/creation-runs/{run_id}/proposal-approve",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/creation-runs/{run_id}/proposal-invalidate",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/creation-runs/{run_id}/release",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/creation-runs/{run_id}/submissions/approve",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/creation-runs/{run_id}/submissions/prepare",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/depth-captures",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/diagnostics/environment",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/diagnostics/export",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/diagnostics/preview",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/media-upscale/estimate",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/media-upscale/tasks",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/media-upscale/tasks/{task_id}/recover",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ops/clients",
+      "subject": "ops"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ops/external-writes/{op_id}/undo",
+      "subject": "ops"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ops/orders/{proposal_id}/approve",
+      "subject": "ops"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ops/{op}",
+      "subject": "ops"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/eagle-asset-connector/folders",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/eagle-asset-connector/items",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/eagle/folders",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/eagle/items",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/install",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/opendesign-plugin-eagle-asset-connector/folders",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/opendesign-plugin-eagle-asset-connector/items",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/{plugin_id}/disable",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/{plugin_id}/enable",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/{plugin_id}/load-error",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/{plugin_id}/update",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/project-folders",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/asset-candidates",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/asset-candidates/{candidate_id}/confirm",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/asset-folders",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/assets",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/assets/{asset_id}/versions",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/canvas-links",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/canvases/{canvas_id}/production-context",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/characters",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/duplicate",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/shots",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/shots/{shot_id}/assets",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/shots/{shot_id}/revisions",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/units",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/units/import",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/workflow-steps/{step_id}/task-output",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/{project_id}/workflows",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/resources",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/resources/uploads",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/resources/uploads/{upload_id}/complete",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/resources/{resource_id}/frames",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/resources/{resource_id}/playback",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/resources/{resource_id}/separate-audio",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/skills",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/skills/install",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/skills/install/github",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/skills/market/authorization/start",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/skills/market/fork",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/skills/market/install",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/skills/market/public/about",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/skills/market/publish-plans",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/skills/market/publish-plans/{plan_id}/refresh",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/skills/market/publish-plans/{plan_id}/submit",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/skills/market/publish-plans/{plan_id}/upload",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/skills/market/rollback",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/skills/{skill_id}/add",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/skills/{skill_id}/like",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/skills/{skill_id}/sync",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/style-profiles",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/style-profiles/{profile_id}/use",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/tasks",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/tasks/{task_id}/cancel",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/tasks/{task_id}/query-provider",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/tasks/{task_id}/recover",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/tasks/{task_id}/retry",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/tasks/{task_id}/text-deltas",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/tasks/{task_id}/text-replay-complete",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/timeline/render-plan",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/timeline/renders",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/timeline/transcriptions",
+      "subject": "business"
+    },
+    {
+      "method": "POST",
+      "path": "/api/video-subtitle-erase/estimate",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/video-subtitle-erase/tasks",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/video-subtitle-erase/tasks/{task_id}/recover",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
+      "path": "/api/workspace/model-config/capability",
+      "subject": "desktop"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/ai/custom",
+      "subject": "desktop"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/assets/{asset_id}",
+      "subject": "business"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/assistant/agents/{agent_id}",
+      "subject": "desktop"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/assistant/workspace",
+      "subject": "desktop"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/canvas-folders/{folder_id}",
+      "subject": "business"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/canvas-projects/{canvas_id}",
+      "subject": "business"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/canvas-projects/{canvas_id}/drawings/{drawing_id}",
+      "subject": "business"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/canvas-workflows/{workflow_id}",
+      "subject": "desktop"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/creation-conversations/{conversation_id}",
+      "subject": "business"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/plugins/{plugin_id}/activation",
+      "subject": "business"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/projects/{project_id}/characters/{asset_id}/representations",
+      "subject": "business"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/projects/{project_id}/characters/{asset_id}/voice",
+      "subject": "business"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/projects/{project_id}/units/{unit_id}/shots",
+      "subject": "business"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/resources/uploads/{upload_id}/chunks/{index}",
+      "subject": "business"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/skills/{skill_id}",
+      "subject": "business"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/workspace/model-config",
+      "subject": "business"
+    },
+    {
+      "method": "TRACE",
+      "path": "/api/ai/custom",
+      "subject": "desktop"
+    }
+  ],
+  "note": "G2 路由鉴权主体基线。生成方式：一次性脚本用 ast 静态解析 api/app.py 的 @app.get/post/put/delete/patch/websocket 装饰器（websocket 记 WS；不 import 组合根，避免副作用），按启发式分类：命中 business_catalog.json（method+路径段模式，仅 :param 段通配，与 auth.py _match_business 运行时规则一致）→ business；/api/ops 前缀 → ops；/health 与 /api/health/live → public；其余 → desktop。生成日期 2026-12-03，subject 为启发式初判，待人工抽核。新增路由必须在本文件人工声明鉴权主体，或在 app.py 装饰器行（或其上一行）加 OPENDESIGN-GATE: allow G2 reason=\"非空理由\" 临时豁免。；2026-12-03 S1-c 扩展收集器补 api_route/add_api_route 盲区（eagle 18 条 + /api/ai/custom 9 方法），新条目 subject 为 catalog 规则自动分类，待人工抽核"
+}

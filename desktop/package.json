@@ -1,0 +1,62 @@
+{
+  "name": "opendesign-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "openDesign 桌面壳（Electron + Python sidecar）",
+  "license": "Apache-2.0",
+  "main": "dist/main.js",
+  "type": "module",
+  "scripts": {
+    "build": "bun run prepare:resources && tsc --noEmit && esbuild src/main.ts --bundle --platform=node --format=esm --outfile=dist/main.js --external:electron --packages=external && esbuild preload/index.ts --bundle --platform=node --format=cjs --outfile=dist/preload.cjs --external:electron",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test test/",
+    "start": "electron dist/main.js",
+    "prepare:python-runtime": "bash ../scripts/package-python-sidecar.sh",
+    "prepare:web": "cd ../web && bun run build",
+    "prepare:resources": "bun run prepare:web && bun run prepare:python-runtime",
+    "pack": "bun run build && electron-builder --dir",
+    "dist": "bun run build && electron-builder"
+  },
+  "build": {
+    "appId": "com.opendesign.desktop",
+    "productName": "openDesign",
+    "asar": true,
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build-resources"
+    },
+    "artifactName": "openDesign-${version}-${arch}.${ext}",
+    "extraResources": [
+      {
+        "from": "../build/python-runtime",
+        "to": "python-runtime"
+      },
+      {
+        "from": "../web/dist",
+        "to": "web"
+      }
+    ],
+    "mac": {
+      "target": [{ "target": "dmg", "arch": ["arm64"] }],
+      "category": "public.app-category.graphics-design",
+      "icon": "build-resources/icon-v1.icns",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "win": { "target": ["nsis"], "icon": "build-resources/icon-v1.ico" },
+    "linux": { "target": ["deb"], "icon": "build-resources/icon-v1.png" }
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.25.0",
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0",
+    "typescript": "^5.6.0"
+  }
+}

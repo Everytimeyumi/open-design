@@ -1,0 +1,81 @@
+.agent-avatar {
+    display: inline-flex;
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: 999px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0;
+    text-align: center;
+    white-space: nowrap;
+    user-select: none;
+}
+.agent-stack {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+}
+.agent-stack-item {
+    position: relative;
+    display: inline-flex;
+    border-radius: 999px;
+    box-shadow: 0 0 0 2px var(--card);
+}
+.agent-stack-item:not(:first-child) {
+    z-index: 1;
+}
+.agent-stack-more {
+    display: inline-flex;
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    background: var(--muted);
+    color: var(--muted-foreground);
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    box-shadow: 0 0 0 2px var(--card);
+    z-index: 2;
+}
+.agent-badge {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 3px;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--muted-foreground);
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+}
+.agent-badge-director {
+    border-color: color-mix(in srgb, var(--palette-node-skill) 45%, var(--border));
+    color: color-mix(in srgb, var(--palette-node-skill) 70%, var(--foreground));
+}
+.agent-identity {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
+    min-width: 0;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    line-height: 1.5;
+}
+.agent-identity-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--foreground);
+    font-weight: 600;
+}

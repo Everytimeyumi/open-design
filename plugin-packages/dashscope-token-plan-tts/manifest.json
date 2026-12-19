@@ -1,0 +1,148 @@
+{
+  "apiVersion": "opendesign.plugin/v2",
+  "id": "dashscope-token-plan-tts",
+  "name": "阿里云 Token Plan 语音",
+  "version": "1.0.0",
+  "author": "OpenDesign Contributors",
+  "license": "Apache-2.0",
+  "description": "阿里云百炼 Token Plan 原生语音合成协议（SpeechSynthesizer）。",
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "API Key",
+        "required": true
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "dashscope-token-plan-tts",
+        "label": "阿里云 Token Plan 语音",
+        "capabilities": [
+          "audio"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "user.custom-channel",
+          "canvas",
+          "creation",
+          "agent"
+        ],
+        "baseUrl": "https://token-plan.cn-beijing.maas.aliyuncs.com",
+        "requiresPublicMediaUrls": true,
+        "mediaTransport": {
+          "image": "inline",
+          "video": "url",
+          "audio": "url"
+        },
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "model",
+            "description": "语音模型 ID，如 qwen-audio-3.0-tts-plus。"
+          },
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "input.text",
+            "description": "配音文本。"
+          },
+          {
+            "name": "audioVoice",
+            "type": "string",
+            "required": false,
+            "mapping": "input.voice",
+            "description": "系统音色 ID；默认 longanlingxin。"
+          },
+          {
+            "name": "audioFormat",
+            "type": "string",
+            "required": false,
+            "mapping": "input.format",
+            "description": "输出格式：wav / mp3。"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/api/v1/services/audio/tts/SpeechSynthesizer",
+          "contentType": "application/json",
+          "body": {
+            "model": {
+              "$ref": "request.model"
+            },
+            "input": {
+              "text": {
+                "$ref": "request.prompt"
+              },
+              "voice": {
+                "$omitEmpty": {
+                  "$coalesce": [
+                    {
+                      "$ref": "request.audioVoice"
+                    },
+                    "longanlingxin"
+                  ]
+                }
+              },
+              "format": {
+                "$omitEmpty": {
+                  "$coalesce": [
+                    {
+                      "$ref": "request.audioFormat"
+                    },
+                    "wav"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "response": {
+          "status": "succeeded",
+          "audios": {
+            "$map": {
+              "from": {
+                "$ref": "response.output.audio"
+              },
+              "as": "item",
+              "in": {
+                "url": {
+                  "$omitEmpty": {
+                    "$ref": "item.url"
+                  }
+                }
+              }
+            }
+          },
+          "usage": {
+            "$ref": "response.usage"
+          },
+          "errorPaths": [
+            "code",
+            "output.code"
+          ],
+          "resultEphemeral": true,
+          "messagePaths": [
+            "message",
+            "output.message"
+          ]
+        }
+      }
+    ]
+  },
+  "documentation": "# 阿里云 Token Plan 语音\n\n该目录是 openDesign 声明式协议插件源码。后端从生成的 `dashscope-token-plan-tts.opendesign-plugin` 包加载。\n\n本插件为 OpenDesign 自研协议，适配阿里云百炼 **Token Plan** 网关的原生语音合成接口；不表示 openDesign 与该服务商存在隶属、授权或合作关系。\n\nToken Plan 网关只暴露原生 DashScope 路径做媒体能力：OpenAI 兼容的 `/audio/speech` 会返回 `url error`，因此这里走 `/api/v1/services/audio/tts/SpeechSynthesizer`。\n\n完整接口见 [docs/interface.md](docs/interface.md)。\n\n---\n\n# 阿里云 Token Plan 语音接口字段\n\n## 协议身份\n\n- 插件 ID：`dashscope-token-plan-tts`。\n- Provider ID：`dashscope-token-plan-tts`。\n- 能力：`audio`。\n- 默认 Base URL：`https://token-plan.cn-beijing.maas.aliyuncs.com`。\n- 鉴权驱动：`bearer`。\n- 创建：`POST /api/v1/services/audio/tts/SpeechSynthesizer`（同步返回音频地址）。\n\n## 配置字段\n\n| 字段 | 类型 | 必填 | 含义 |\n| --- | --- | --- | --- |\n| `apiKey` | secret | 是 | API Key（`sk-sp-` 开头，Token Plan 个人版）。 |\n\n## 统一字段映射\n\n| 统一字段 | 类型 | 必填 | 上游映射 | 说明 |\n| --- | --- | --- | --- | --- |\n| `model` | string | 是 | `model` | 语音模型 ID，如 `qwen-audio-3.0-tts-plus`。 |\n| `prompt` | string | 是 | `input.text` | 配音文本。 |\n| `audioVoice` | string | 否 | `input.voice` | 系统音色 ID；默认 `longanlingxin`。 |\n| `audioFormat` | string | 否 | `input.format` | 输出格式：`wav` / `mp3`。 |\n\n## 上游要点\n\n- `voice`、`format`、`sample_rate` 必须写在 `input` 内，写在请求体顶层不生效。\n- 音色要用系统音色 ID：`longanlingxin`、`longanhuan_v3.6` 实测可用；无效音色会返回 `[cosyvoice:]Engine error [411]`。\n- 音频地址在 `output.audio.url`，是带时效的 OSS 地址，用后需及时下载；`usage.characters` 为计费字符数。\n\n<!-- OPENDESIGN_PLUGIN_MANIFEST_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"opendesign.plugin/v2\",\n  \"id\": \"dashscope-token-plan-tts\",\n  \"name\": \"阿里云 Token Plan 语音\",\n  \"version\": \"1.0.0\",\n  \"author\": \"OpenDesign Contributors\",\n  \"license\": \"Apache-2.0\",\n  \"description\": \"阿里云百炼 Token Plan 原生语音合成协议（SpeechSynthesizer）。\",\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"dashscope-token-plan-tts\",\n        \"label\": \"阿里云 Token Plan 语音\",\n        \"capabilities\": [\n          \"audio\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"user.custom-channel\",\n          \"canvas\",\n          \"creation\",\n          \"agent\"\n        ],\n        \"baseUrl\": \"https://token-plan.cn-beijing.maas.aliyuncs.com\",\n        \"requiresPublicMediaUrls\": true,\n        \"mediaTransport\": {\n          \"image\": \"inline\",\n          \"video\": \"url\",\n          \"audio\": \"url\"\n        },\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"model\",\n            \"description\": \"语音模型 ID，如 qwen-audio-3.0-tts-plus。\"\n          },\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"input.text\",\n            \"description\": \"配音文本。\"\n          },\n          {\n            \"name\": \"audioVoice\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"input.voice\",\n            \"description\": \"系统音色 ID；默认 longanlingxin。\"\n          },\n          {\n            \"name\": \"audioFormat\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"input.format\",\n            \"description\": \"输出格式：wav / mp3。\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/api/v1/services/audio/tts/SpeechSynthesizer\",\n          \"contentType\": \"application/json\",\n          \"body\": {\n            \"model\": {\n              \"$ref\": \"request.model\"\n            },\n            \"input\": {\n              \"text\": {\n                \"$ref\": \"request.prompt\"\n              },\n              \"voice\": {\n                \"$omitEmpty\": {\n                  \"$coalesce\": [\n                    {\n                      \"$ref\": \"request.audioVoice\"\n                    },\n                    \"longanlingxin\"\n                  ]\n                }\n              },\n              \"format\": {\n                \"$omitEmpty\": {\n                  \"$coalesce\": [\n                    {\n                      \"$ref\": \"request.audioFormat\"\n                    },\n                    \"wav\"\n                  ]\n                }\n              }\n            }\n          }\n        },\n        \"response\": {\n          \"status\": \"succeeded\",\n          \"audios\": {\n            \"$map\": {\n              \"from\": {\n                \"$ref\": \"response.output.audio\"\n              },\n              \"as\": \"item\",\n              \"in\": {\n                \"url\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"item.url\"\n                  }\n                }\n              }\n            }\n          },\n          \"usage\": {\n            \"$ref\": \"response.usage\"\n          },\n          \"errorPaths\": [\n            \"code\",\n            \"output.code\"\n          ],\n          \"resultEphemeral\": true,\n          \"messagePaths\": [\n            \"message\",\n            \"output.message\"\n          ]\n        }\n      }\n    ]\n  },\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\"\n}\n```\n<!-- OPENDESIGN_PLUGIN_MANIFEST_END -->\n"
+}

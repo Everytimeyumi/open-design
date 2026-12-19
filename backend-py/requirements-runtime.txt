@@ -1,0 +1,12 @@
+agentscope==2.0.12
+aiosqlite==0.22.1
+cryptography==50.0.2
+fastapi==0.165.0
+httpx==0.28.1
+orjson==3.13.0
+pydantic==2.14.4
+python-multipart==0.0.34
+sqlalchemy==2.1.9
+sse-starlette==3.7.0
+structlog==26.1.0
+uvicorn==0.54.0

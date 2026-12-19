@@ -1,0 +1,152 @@
+/* AskUser 问询卡片（Qoder 风格）：固定在输入框上方，内嵌在对话框里，不遮挡画布。 */
+.canvas-assistant-question {
+    margin: 0 12px 8px;
+    border: 1px solid var(--border);
+    outline: none;
+}
+.canvas-assistant-question:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+}
+.canvas-assistant-question-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+}
+.canvas-assistant-question-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+.canvas-assistant-question-title {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+.canvas-assistant-question-tools {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 2px;
+}
+.canvas-assistant-question-pager {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-size: 12px;
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+}
+.canvas-assistant-question-context {
+    border-radius: var(--radius-md, 8px);
+    background: var(--muted);
+    padding: 6px 8px;
+    font-size: 12px;
+}
+.canvas-assistant-question-context p {
+    margin: 0;
+    white-space: pre-wrap;
+}
+.canvas-assistant-question-options {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.canvas-assistant-question-option {
+    display: flex;
+    width: 100%;
+    align-items: flex-start;
+    gap: 8px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md, 8px);
+    background: transparent;
+    padding: 6px 8px;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.canvas-assistant-question-option:hover,
+.canvas-assistant-question-option.is-active {
+    background: var(--muted);
+}
+.canvas-assistant-question-option.is-selected {
+    border-color: var(--primary, var(--ring));
+    background: color-mix(in srgb, var(--primary, var(--foreground)) 8%, transparent);
+}
+.canvas-assistant-question-index {
+    display: inline-flex;
+    flex: 0 0 auto;
+    width: 20px;
+    height: 20px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+.canvas-assistant-question-option-copy {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 2px;
+}
+.canvas-assistant-question-option-label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+}
+.canvas-assistant-question-preview {
+    margin: 4px 0 0;
+    max-height: 120px;
+    overflow: auto;
+    padding: 6px 8px;
+    border-radius: var(--radius-sm, 4px);
+    background: var(--muted);
+    font-size: 11px;
+    white-space: pre-wrap;
+}
+.canvas-assistant-question-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.canvas-assistant-question-other {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 6px;
+    border-bottom: 1px dashed var(--border);
+    padding: 2px 4px;
+    color: var(--muted-foreground);
+}
+.canvas-assistant-question-other input {
+    min-width: 0;
+    flex: 1 1 auto;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--foreground);
+    font-size: 12px;
+}
+.canvas-assistant-question-buttons {
+    display: flex;
+    gap: 6px;
+    margin-left: auto;
+}

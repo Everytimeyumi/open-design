@@ -1,0 +1,106 @@
+{
+  "name": "opendesign-plugin-modelscope",
+  "version": "1.0.0",
+  "description": "内置 ModelScope（魔搭）模型渠道插件，支持填写 API Key 一键同步异步生图、生视频、生成音乐与文本/视觉模型。",
+  "type": "module",
+  "main": "./client/index.js",
+  "license": "Apache-2.0",
+  "keywords": [
+    "opendesign-plugin",
+    "modelscope",
+    "image",
+    "video",
+    "audio",
+    "minimax"
+  ],
+  "opendesign": {
+    "name": "ModelScope 模型渠道",
+    "client": "./client/index.js",
+    "permissions": [
+      "generation.run",
+      "media.read",
+      "ui.slot",
+      "settings.write"
+    ],
+    "configuration": {
+      "fields": [
+        {
+          "name": "apiKey",
+          "type": "secret",
+          "label": "ModelScope API Key",
+          "required": true,
+          "description": "填写 ModelScope (https://modelscope.cn) 提供的 ms-... 密钥"
+        },
+        {
+          "name": "baseUrl",
+          "type": "string",
+          "label": "Base URL",
+          "required": false,
+          "default": "https://api-inference.modelscope.cn/v1",
+          "description": "ModelScope 接口根地址，默认 https://api-inference.modelscope.cn/v1"
+        }
+      ]
+    },
+    "contributes": {
+      "providers": [
+        {
+          "id": "modelscope-image",
+          "label": "ModelScope 异步生图",
+          "capabilities": ["image"],
+          "scopes": ["admin.system-channel", "user.custom-channel", "canvas", "creation", "agent"],
+          "baseUrl": "https://api-inference.modelscope.cn/v1",
+          "auth": { "type": "bearer", "field": "apiKey" },
+          "create": {
+            "method": "POST",
+            "path": "/images/generations",
+            "contentType": "application/json",
+            "headers": { "X-ModelScope-Async-Mode": "true" }
+          },
+          "poll": {
+            "method": "GET",
+            "path": "/tasks/{{taskId}}",
+            "headers": { "X-ModelScope-Task-Type": "image_generation" }
+          }
+        },
+        {
+          "id": "modelscope-video",
+          "label": "ModelScope 异步生视频",
+          "capabilities": ["video"],
+          "scopes": ["admin.system-channel", "user.custom-channel", "canvas", "creation", "agent"],
+          "baseUrl": "https://api-inference.modelscope.cn/v1",
+          "auth": { "type": "bearer", "field": "apiKey" },
+          "create": {
+            "method": "POST",
+            "path": "/videos/generations",
+            "contentType": "application/json",
+            "headers": { "X-ModelScope-Async-Mode": "true" }
+          },
+          "poll": {
+            "method": "GET",
+            "path": "/tasks/{{taskId}}",
+            "headers": { "X-ModelScope-Task-Type": "video_generation" }
+          }
+        },
+        {
+          "id": "modelscope-audio",
+          "label": "ModelScope 异步生成音乐",
+          "capabilities": ["audio"],
+          "scopes": ["admin.system-channel", "user.custom-channel", "canvas", "creation", "agent"],
+          "baseUrl": "https://api-inference.modelscope.cn/v1",
+          "auth": { "type": "bearer", "field": "apiKey" },
+          "create": {
+            "method": "POST",
+            "path": "/audios/generations",
+            "contentType": "application/json",
+            "headers": { "X-ModelScope-Async-Mode": "true" }
+          },
+          "poll": {
+            "method": "GET",
+            "path": "/tasks/{{taskId}}",
+            "headers": { "X-ModelScope-Task-Type": "audio_generation" }
+          }
+        }
+      ]
+    }
+  }
+}

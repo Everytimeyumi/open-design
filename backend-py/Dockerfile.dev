@@ -1,0 +1,21 @@
+# syntax=docker/dockerfile:1.7
+
+# 开发容器：源码经 bind mount 挂入，启动时按 uv.lock 同步依赖后跑 opendesign-backend。
+# 依赖装机与缓存目录挂到 /tmp 下的宿主目录，避免覆盖宿主 .venv 或触发 root 权限问题。
+FROM ghcr.io/astral-sh/uv:0.13.9
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates tzdata wget ffmpeg fontconfig fonts-noto-cjk \
+    && rm -rf /var/lib/apt/lists/* \
+    && uv python install 3.12
+
+ENV UV_LINK_MODE=copy \
+    UV_CACHE_DIR=/tmp/uv-cache \
+    UV_PROJECT_ENVIRONMENT=/tmp/venv \
+    PYTHONUNBUFFERED=1 \
+    HOME=/tmp
+
+WORKDIR /workspace/backend-py
+EXPOSE 8080
+CMD ["sh", "-c", "uv sync --frozen && exec /tmp/venv/bin/opendesign-backend"]

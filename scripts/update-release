@@ -1,0 +1,8 @@
+#!/bin/sh
+# OpenDesign 发布工具入口（Python 实现）。
+set -eu
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ -x "$here/../backend-py/.venv/bin/python" ]; then
+  exec "$here/../backend-py/.venv/bin/python" "$here/update_release.py" "$@"
+fi
+exec python3 "$here/update_release.py" "$@"

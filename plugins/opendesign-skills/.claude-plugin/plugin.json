@@ -1,0 +1,8 @@
+{
+  "name": "opendesign-skills",
+  "version": "0.1.0",
+  "description": "配合 openDesign 桌面版操作画布，查询技能，并协助作者整理投稿。",
+  "author": { "name": "openDesign" },
+  "license": "MIT",
+  "skills": "./skills/"
+}

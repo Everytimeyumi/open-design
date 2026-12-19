@@ -1,0 +1,12 @@
+{
+  "name": "opendesign",
+  "interface": { "displayName": "OpenDesign" },
+  "plugins": [
+    {
+      "name": "opendesign-skills",
+      "source": { "source": "local", "path": "./plugins/opendesign-skills" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

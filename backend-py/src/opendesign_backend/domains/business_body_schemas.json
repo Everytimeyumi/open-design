@@ -1,0 +1,271 @@
+{
+  "POST /depth-captures": {
+    "additionalProperties": false,
+    "properties": {
+      "clientOperationId": {
+        "type": "string"
+      },
+      "nodeId": {
+        "type": "string"
+      },
+      "projectId": {
+        "type": "string"
+      },
+      "resourceId": {
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "POST /resources": {
+    "additionalProperties": false,
+    "properties": {
+      "durationMs": {
+        "type": "integer"
+      },
+      "height": {
+        "type": "integer"
+      },
+      "kind": {
+        "type": "string"
+      },
+      "width": {
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  },
+  "POST /tasks": {
+    "additionalProperties": false,
+    "properties": {
+      "input": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "logicalModelId": {
+        "type": "string"
+      },
+      "model": {
+        "type": "string"
+      },
+      "operation": {
+        "type": "string"
+      },
+      "projectId": {
+        "type": "string"
+      },
+      "prompt": {
+        "type": "string"
+      },
+      "provider": {
+        "type": "string"
+      },
+      "type": {
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "POST /timeline/renders": {
+    "additionalProperties": false,
+    "properties": {
+      "clientOperationId": {
+        "type": "string"
+      },
+      "options": {
+        "additionalProperties": false,
+        "properties": {
+          "burnSubtitles": {
+            "type": "boolean"
+          },
+          "fps": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "sampleRate": {
+            "type": "integer"
+          },
+          "width": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "projectId": {
+        "type": "string"
+      },
+      "timeline": {
+        "additionalProperties": false,
+        "properties": {
+          "clips": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "directMedia": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "assetId": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "storageKey": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "durationMs": {
+                  "type": "integer"
+                },
+                "fadeInMs": {
+                  "type": "integer"
+                },
+                "fadeOutMs": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "nodeId": {
+                  "type": "string"
+                },
+                "sourceDurationMs": {
+                  "type": "integer"
+                },
+                "sourceStartMs": {
+                  "type": "integer"
+                },
+                "startMs": {
+                  "type": "integer"
+                },
+                "subtitleEntryIndex": {
+                  "type": "integer"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "trackId": {
+                  "type": "string"
+                },
+                "volume": {
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "durationMs": {
+            "type": "integer"
+          },
+          "output": {
+            "additionalProperties": false,
+            "properties": {
+              "burnSubtitles": {
+                "type": "boolean"
+              },
+              "fps": {
+                "type": "integer"
+              },
+              "height": {
+                "type": "integer"
+              },
+              "sampleRate": {
+                "type": "integer"
+              },
+              "width": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "tracks": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "locked": {
+                  "type": "boolean"
+                },
+                "muted": {
+                  "type": "boolean"
+                },
+                "order": {
+                  "type": "integer"
+                },
+                "visible": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "type": "object"
+  },
+  "POST /timeline/transcriptions": {
+    "additionalProperties": false,
+    "properties": {
+      "clientOperationId": {
+        "type": "string"
+      },
+      "language": {
+        "type": "string"
+      },
+      "model": {
+        "type": "string"
+      },
+      "projectId": {
+        "type": "string"
+      },
+      "resourceId": {
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "PUT /workspace/model-config": {
+    "additionalProperties": false,
+    "properties": {
+      "config": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "expectedRevision": {
+        "type": "integer"
+      }
+    },
+    "type": "object"
+  }
+}

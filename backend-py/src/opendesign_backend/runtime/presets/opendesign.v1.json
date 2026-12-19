@@ -1,0 +1,9 @@
+{
+  "id": "opendesign",
+  "displayName": "OpenDesign",
+  "baseUrl": "",
+  "catalogProtocol": "openai",
+  "presetVersion": 1,
+  "pinned": true,
+  "models": []
+}

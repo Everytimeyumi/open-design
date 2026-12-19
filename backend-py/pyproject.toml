@@ -1,0 +1,60 @@
+[project]
+name = "opendesign-backend"
+version = "1.0.0"
+description = "openDesign 本地优先的 AI 影视与短剧创作工作台后端（FastAPI + AgentScope）"
+license = { text = "Apache-2.0" }
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "agentscope==2.0.13",
+    "cryptography>=50.0.2",
+    "fastapi>=0.165.0",
+    "httpx>=0.28.1",
+    "orjson>=3.13.0",
+    "pydantic>=2.14.4",
+    "python-multipart>=0.0.34",
+    "structlog>=26.1.0",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[project.scripts]
+opendesign-backend = "opendesign_backend:main"
+
+[tool.importlinter]
+root_packages = ["opendesign_backend"]
+include_external_packages = true
+
+# AgentScope 升级安全网：agentscope 只准出现在 assistant_engine/agentscope_adapter.py。
+# 上游改版本时红点必然落在 adapter → 只改 adapter 一处（uv.lock 钉版 + tests/agentscope 行为用例）。
+[[tool.importlinter.contracts]]
+name = "AgentScope 防腐层（ACL）单点隔离"
+type = "forbidden"
+source_modules = ["opendesign_backend"]
+forbidden_modules = ["agentscope"]
+ignore_imports = [
+    "opendesign_backend.domains.assistant_engine.agentscope_adapter -> agentscope",
+]
+
+[[tool.importlinter.contracts]]
+name = "domains 禁止依赖 api 接入层"
+type = "forbidden"
+source_modules = ["opendesign_backend.domains"]
+forbidden_modules = ["opendesign_backend.api"]
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = "src"
+module-name = "opendesign_backend"
+source-include = ["src/opendesign_backend/runtime/schema_v*.sql", "src/opendesign_backend/runtime/presets/*.json"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "httpx>=0.28.1",
+    "pyyaml>=6.0",
+    "import-linter>=2.17",
+]

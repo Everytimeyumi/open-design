@@ -1,0 +1,76 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* =========================================================================
+   Design Token System — 三层架构 (Primitive → Semantic → Component)
+   这些是产品工作区的共享基础样式。
+   规范：禁止在组件中新增裸 text-[Npx]/rounded-[Npx]/z-[N]，必须使用 token
+   ========================================================================= */
+@import "./theme-tokens.css";
+@import "./tailwind-theme.css";
+
+/* =========================================================================
+   Global Stylesheet Ownership Map (8 domain directories, preserved cascade)
+   - globals/foundation/ : motion/public surfaces, semantic tokens, component tokens & @layer base
+   - globals/shell/      : typography, workspace shell, topbar, loaders, dock/auth & scrollbars
+   - globals/creation/   : creation home/composer, parameters, history, picker & AI markdown
+   - globals/library/    : workspace project/library cards, style-center, story/skill modals & assets drawer
+   - globals/canvas/     : canvas controls, zoom/trim, folders, nodes, prompt optimizer & mentions
+   - globals/director/   : director workbench, actor controls, sequencer & pose inspectors
+   - globals/home/       : home dashboard, featured works & wallet modal
+   - globals/workspace/  : workspace alignment, account menus, launchpad, settings & responsive rules
+   Import order below is load-bearing for CSS cascade specificity.
+   ========================================================================= */
+
+/* --- Tokens & Base --- */
+@import "./globals/foundation/motion-and-public-surfaces.css";
+@import "./globals/foundation/semantic-tokens.css";
+@import "./globals/foundation/component-tokens-and-base.css";
+
+/* --- Utilities Layer --- */
+@import "./globals/shell/typography-and-workspace-shell.css";
+@import "./globals/shell/canvas-topbar-and-sidebar.css";
+@import "./globals/shell/route-and-fullscreen-loaders.css";
+@import "./globals/creation/creation-composer-and-chips.css";
+@import "./globals/creation/creation-studio-and-popovers.css";
+@import "./globals/creation/creation-chat-and-messages.css";
+@import "./globals/library/workspace-cards-and-folders.css";
+@import "./globals/library/library-headers-and-grids.css";
+@import "./globals/library/project-flow-and-tables.css";
+@import "./globals/library/style-center-modals.css";
+@import "./globals/shell/dock-auth-and-scrollbars.css";
+@import "./globals/canvas/canvas-controls-and-composer.css";
+@import "./globals/canvas/canvas-zoom-and-video-trim.css";
+@import "./globals/canvas/canvas-folder-nodes.css";
+@import "./globals/canvas/canvas-node-shell-and-inline.css";
+@import "./globals/canvas/canvas-prompt-optimizer.css";
+@import "./globals/canvas/canvas-node-composer-and-mentions.css";
+@import "./globals/canvas/canvas-node-inspector.css";
+
+/* --- Feature Surfaces --- */
+@import "./globals/creation/project-chapter-and-creation-dock.css";
+@import "./globals/director/director-workbench-and-actors.css";
+@import "./globals/director/director-sequencer-and-pose.css";
+@import "./globals/creation/creation-home-and-parameters.css";
+@import "./globals/creation/creation-choice-history-and-picker.css";
+@import "./globals/library/story-and-skill-modals.css";
+@import "./globals/home/home-dashboard.css";
+@import "./globals/library/assets-library-and-drawer.css";
+@import "./globals/creation/ai-markdown-and-thread-media.css";
+@import "./globals/shell/editor-controls-and-upload.css";
+
+/* --- Workspace Alignment & Overlays --- */
+@import "./globals/workspace/workspace-alignment-sidebar.css";
+@import "./globals/workspace/workspace-alignment-pages.css";
+
+/* --- Feature Surfaces --- */
+@import "./globals/home/featured-works-and-model-picker.css";
+
+/* --- Workspace Alignment & Overlays --- */
+@import "./globals/workspace/workspace-account-and-library.css";
+@import "./globals/workspace/workspace-launchpad-and-settings.css";
+@import "./globals/workspace/workspace-responsive-and-model-picker.css";
+
+@source "../../node_modules/streamdown/dist/*.js";
+@custom-variant dark (&:is(.dark *));

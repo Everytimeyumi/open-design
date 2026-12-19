@@ -1,0 +1,87 @@
+name: Quality
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure Ubuntu apt mirror
+        run: bash scripts/configure-ubuntu-apt.sh
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend-py/uv.lock
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        working-directory: backend-py
+        run: uv sync --frozen
+      - name: Lint backend architecture imports
+        working-directory: backend-py
+        run: uv run lint-imports
+      - name: Run backend tests
+        working-directory: backend-py
+        run: uv run pytest tests/ -q
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.9"
+      - name: Install web dependencies
+        working-directory: web
+        run: bun install --frozen-lockfile
+      - name: Typecheck web
+        working-directory: web
+        run: bun run typecheck
+      - name: Lint web
+        working-directory: web
+        run: bun run lint
+      - name: Run public release and desktop contract tests
+        working-directory: web
+        run: bun test test/public-release-boundary.test.ts test/release-build-contract.test.ts test/desktop-update-ui.test.ts
+
+  desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.9"
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: bun install --frozen-lockfile
+      - name: Typecheck desktop
+        working-directory: desktop
+        run: bun run typecheck
+      - name: Run desktop unit tests
+        working-directory: desktop
+        run: bun test test/asset-proxy.test.ts test/shell-contracts.test.ts test/storage-bridge.test.ts test/storage-flow.test.ts test/update-helper.test.ts
+
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Secret scan
+        env:
+          OPENDESIGN_GATE_MODE: strict
+        run: node scripts/audit-secrets.mjs
+      - name: Public documentation audit
+        run: bash scripts/audit-public-docs.sh .
+      - name: Run script unit tests
+        run: node --test scripts/audit-secrets.test.mjs scripts/audit-brand.test.mjs scripts/configure-ubuntu-apt.test.mjs scripts/structure-budget.test.mjs

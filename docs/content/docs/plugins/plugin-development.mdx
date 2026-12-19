@@ -1,0 +1,76 @@
+---
+title: 插件开发
+description: openDesign 插件清单、界面扩展位与生成服务协议入口
+---
+
+# openDesign 插件开发
+
+openDesign 支持两类插件：
+
+1. **界面/画布插件**：在 `package.json` 中声明 `opendesign` 字段，通过 `activate(host)` 注册界面扩展位、画布节点、工作流或命令。
+2. **模型渠道插件**：使用 `manifest.json` 声明协议模板（`opendesign.plugin/v2` 或 `v3`），由后端从生成的 `.opendesign-plugin` 包加载，用于接入图片、视频、音频与文本模型服务。
+
+## 开发入口
+
+- 类型定义与辅助函数：`packages/plugin-sdk/`（见 `packages/plugin-sdk/README.md`）。
+- 内置渠道与协议示例：`plugin-packages/` 下的 `manifest.json` 与 `opendesign-plugin-*` 目录。
+- 协议清单生成与打包：`plugin-packages/generate-catalog.mjs`、`plugin-packages/build-packages.sh`。
+- 宿主侧插件校验与安装实现：`backend-py/src/opendesign_backend/domains/plugins/`。
+
+## 界面插件清单示例
+
+```json
+{
+  "name": "opendesign-plugin-sticky-note",
+  "version": "0.1.0",
+  "description": "在画布上放一张便签",
+  "license": "Apache-2.0",
+  "keywords": ["opendesign-plugin"],
+  "opendesign": {
+    "name": "画布便签",
+    "client": "./client/index.js",
+    "contributes": {
+      "canvasNodes": [
+        {
+          "id": "sticky-note",
+          "label": "画布便签",
+          "defaultTitle": "便签",
+          "renderer": "client",
+          "defaultSize": { "width": 240, "height": 180 }
+        }
+      ]
+    }
+  }
+}
+```
+
+## 界面插件客户端示例
+
+```js
+/** @param {import("@opendesign/plugin-sdk").OpenDesignPluginHost} host */
+export function activate(host) {
+  host.contribute("app.command", {
+    id: "hello-opendesign",
+    label: "向 OpenDesign 问好",
+    onSelect: () => host.ui.notify("你好，OpenDesign！", "success"),
+  });
+}
+```
+
+插件客户端文件会被 openDesign 直接加载，不经过打包，因此不能直接 `import "@opendesign/plugin-sdk"`；可以通过 JSDoc 类型引用获取编辑器提示，或用 TypeScript/打包工具在构建时处理。
+
+## 安全与提交前检查
+
+- 插件会运行自带代码，并可能读取工作区数据或本机保存的 API Key；请只安装信任来源的插件。
+- 不要提交真实 API Key、令牌、私钥、个人绝对路径或 `.env` 文件。
+- 新增或修改插件后，至少运行：
+
+```bash
+cd backend-py && uv run pytest tests/ -q
+cd web && bun run typecheck
+OPENDESIGN_GATE_MODE=strict node scripts/audit-secrets.mjs
+sh scripts/public-release-export.sh "$PWD" /tmp/opendesign-public-export
+sh scripts/public-release-audit.sh /tmp/opendesign-public-export
+```
+
+更完整的界面扩展位与宿主事件类型见 `packages/plugin-sdk/index.d.ts`。

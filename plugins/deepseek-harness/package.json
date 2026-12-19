@@ -1,0 +1,58 @@
+{
+  "name": "dsh-opendesign",
+  "version": "0.1.1",
+  "description": "AI 驱动的视频创作工作台，连接 openDesign 画布、素材与创作生态。",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "host.js",
+  "exports": {
+    ".": "./host.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-api-session-controller"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=22.19.0",
+    "dsh": ">=0.2.2-rc.1 <0.3.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-mcp-client": "^0.2.2-rc.1"
+  },
+  "files": [
+    "host.js",
+    "client.js",
+    "runtime.js",
+    "await-machine.js",
+    "await-runner.js",
+    "connection.js",
+    "workspace-http.js",
+    "step-limit.js",
+    "prompts.js",
+    "cordis.patch.yml",
+    "runtime",
+    "README.md"
+  ],
+  "keywords": [
+    "dsh-plugin",
+    "video",
+    "canvas",
+    "opendesign"
+  ],
+  "scripts": {
+    "test": "node --test runtime.test.js await-machine.test.js"
+  }
+}

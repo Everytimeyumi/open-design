@@ -1,0 +1,295 @@
+{
+  "apiVersion": "opendesign.plugin/v2",
+  "id": "volcengine-mediakit-subtitle-erase",
+  "name": "Volcengine MediaKit 字幕擦除",
+  "version": "1.0.0",
+  "author": "影策 / Open AI Canvas contributors",
+  "license": "Apache-2.0",
+  "description": "火山引擎 AI MediaKit 字幕擦除独立请求协议插件。",
+  "documentation": "# 火山引擎 AI MediaKit 字幕擦除\n\n该目录是 openDesign 声明式协议插件源码。后端从生成的 `volcengine-mediakit-subtitle-erase.opendesign-plugin` 包加载，不依赖系统内置 `host:` 适配器。\n\n本插件源自影策 Open AI Canvas 社区并由 openDesign 适配维护，用于适配 火山引擎 相关服务接口；不表示 openDesign 与该服务商存在隶属、授权或合作关系。\n\n完整接口见 [docs/interface.md](docs/interface.md)。\n\n---\n\n# 火山引擎 AI MediaKit 字幕擦除接口字段\n\n## 协议身份\n\n- 插件 ID：`volcengine-mediakit-subtitle-erase`。\n- Provider ID：`volcengine-subtitle-erase-standard`（标准版）、`volcengine-subtitle-erase-pro`（精细化版）。\n- 支持的处理类操作：`subtitleErase`。\n- 默认 Base URL：`https://mediakit.cn-beijing.volces.com`。\n- 鉴权驱动：`bearer`。\n- 创建：`POST /api/v1/tools/erase-video-subtitle`（标准版）、`POST /api/v1/tools/erase-video-subtitle-pro`（精细化版）。\n- 查询：`GET /api/v1/tasks/{{taskId}}`。\n\n## 配置字段\n\n| 字段 | 类型 | 必填 | 含义 |\n| --- | --- | --- | --- |\n| `apiKey` | secret | 是 | AI MediaKit 的 API Key。 |\n\n## 统一字段映射\n\n| 统一字段 | 类型 | 必填 | 上游映射 | 说明 |\n| --- | --- | --- | --- | --- |\n| `model` | string | 是 | `model` | 字幕擦除端点标识。 |\n| `videos` | media[] | 是 | `video_url` | 待擦除字幕的视频。 |\n| `modelVersion` | string | 否 | `model_version` | 精细化版的擦除算法版本：v4 / v5 / v5.6，默认 v5。 |\n| `providerOptions` | object | 否 | `provider-specific fields` | 插件命名空间内的厂商扩展字段。 |\n\n## 推荐模型\n\n- `erase-video-subtitle`：字幕擦除标准版，速度快、成本低，适合通用场景。\n- `erase-video-subtitle-pro`（v5）：字幕擦除精细化版，无痕修复、画质更高（默认推荐）。\n- `erase-video-subtitle-pro`（v5.6）：精细化版新增多语种字幕支持，耗时更长。\n\n## 响应与错误\n\n创建返回 `task_id`；轮询 `GET /api/v1/tasks/{task_id}` 得到 `status`（running / completed / failed），完成后从 `result.video_url` 读取产物地址，`result.duration` 为输出时长。失败时 `error.message` 是上游原因。产物为临时链接，宿主会立即下载并持久化。\n\n## 兼容边界\n\n该包只代表字幕擦除（标准版 / 精细化版）两个端点；AI MediaKit 的画质增强、智能擦除等其他工具端点必须使用独立插件。\n\n<!-- OPENDESIGN_PLUGIN_MANIFEST_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"opendesign.plugin/v2\",\n  \"id\": \"volcengine-mediakit-subtitle-erase\",\n  \"name\": \"Volcengine MediaKit 字幕擦除\",\n  \"version\": \"1.0.0\",\n  \"author\": \"影策 / Open AI Canvas contributors\",\n  \"license\": \"Apache-2.0\",\n  \"description\": \"火山引擎 AI MediaKit 字幕擦除独立请求协议插件。\",\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\",\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"volcengine-subtitle-erase-standard\",\n        \"label\": \"火山 AI MediaKit 字幕擦除（标准版）\",\n        \"capabilities\": [\n          \"video\"\n        ],\n        \"operations\": [\n          \"subtitleErase\"\n        ],\n        \"scopes\": [\n          \"user.custom-channel\",\n          \"canvas\",\n          \"creation\"\n        ],\n        \"baseUrl\": \"https://mediakit.cn-beijing.volces.com\",\n        \"requiresPublicMediaUrls\": true,\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"recommendedModels\": [\n          {\n            \"model\": \"erase-video-subtitle\",\n            \"label\": \"字幕擦除（标准版）\",\n            \"note\": \"速度快、成本低，适合通用场景\"\n          }\n        ],\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"model\",\n            \"description\": \"字幕擦除端点标识。\"\n          },\n          {\n            \"name\": \"videos\",\n            \"type\": \"media[]\",\n            \"required\": true,\n            \"mapping\": \"video_url\",\n            \"description\": \"待擦除字幕的视频。\"\n          },\n          {\n            \"name\": \"providerOptions\",\n            \"type\": \"object\",\n            \"required\": false,\n            \"mapping\": \"provider-specific fields\",\n            \"description\": \"插件命名空间内的厂商扩展字段。\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/api/v1/tools/erase-video-subtitle\",\n          \"contentType\": \"application/json\",\n          \"body\": {\n            \"video_url\": {\n              \"$omitEmpty\": {\n                \"$first\": {\n                  \"$map\": {\n                    \"from\": {\n                      \"$ref\": \"request.videos\"\n                    },\n                    \"as\": \"media\",\n                    \"in\": {\n                      \"$ref\": \"media.value\"\n                    }\n                  }\n                }\n              }\n            }\n          }\n        },\n        \"poll\": {\n          \"method\": \"GET\",\n          \"path\": \"/api/v1/tasks/{{taskId}}\"\n        },\n        \"response\": {\n          \"taskId\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.task_id\"\n              },\n              {\n                \"$ref\": \"taskId\"\n              }\n            ]\n          },\n          \"status\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.status\"\n              },\n              \"pending\"\n            ]\n          },\n          \"message\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.error.message\"\n              },\n              {\n                \"$ref\": \"response.message\"\n              }\n            ]\n          },\n          \"videos\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.result.video_url\"\n              },\n              {\n                \"$ref\": \"response.video_url\"\n              }\n            ]\n          },\n          \"errorPaths\": [\n            \"error.code\"\n          ],\n          \"resultEphemeral\": true\n        }\n      },\n      {\n        \"id\": \"volcengine-subtitle-erase-pro\",\n        \"label\": \"火山 AI MediaKit 字幕擦除（精细化版）\",\n        \"capabilities\": [\n          \"video\"\n        ],\n        \"operations\": [\n          \"subtitleErase\"\n        ],\n        \"scopes\": [\n          \"user.custom-channel\",\n          \"canvas\",\n          \"creation\"\n        ],\n        \"baseUrl\": \"https://mediakit.cn-beijing.volces.com\",\n        \"requiresPublicMediaUrls\": true,\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"recommendedModels\": [\n          {\n            \"model\": \"erase-video-subtitle-pro\",\n            \"label\": \"字幕擦除（精细化版，v5）\",\n            \"note\": \"无痕修复，画质更高；默认推荐\"\n          },\n          {\n            \"model\": \"erase-video-subtitle-pro\",\n            \"label\": \"字幕擦除（精细化版，v5.6）\",\n            \"note\": \"新增多语种字幕支持，耗时更长\"\n          }\n        ],\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"model\",\n            \"description\": \"字幕擦除端点标识。\"\n          },\n          {\n            \"name\": \"videos\",\n            \"type\": \"media[]\",\n            \"required\": true,\n            \"mapping\": \"video_url\",\n            \"description\": \"待擦除字幕的视频。\"\n          },\n          {\n            \"name\": \"modelVersion\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"model_version\",\n            \"description\": \"擦除算法版本：v4 / v5 / v5.6。\"\n          },\n          {\n            \"name\": \"providerOptions\",\n            \"type\": \"object\",\n            \"required\": false,\n            \"mapping\": \"provider-specific fields\",\n            \"description\": \"插件命名空间内的厂商扩展字段。\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/api/v1/tools/erase-video-subtitle-pro\",\n          \"contentType\": \"application/json\",\n          \"body\": {\n            \"video_url\": {\n              \"$omitEmpty\": {\n                \"$first\": {\n                  \"$map\": {\n                    \"from\": {\n                      \"$ref\": \"request.videos\"\n                    },\n                    \"as\": \"media\",\n                    \"in\": {\n                      \"$ref\": \"media.value\"\n                    }\n                  }\n                }\n              }\n            },\n            \"model_version\": {\n              \"$omitEmpty\": {\n                \"$coalesce\": [\n                  {\n                    \"$ref\": \"request.providerOptions.volcengine-subtitle-erase-pro.model_version\"\n                  },\n                  {\n                    \"$ref\": \"request.extra.modelVersion\"\n                  },\n                  \"v5\"\n                ]\n              }\n            }\n          }\n        },\n        \"poll\": {\n          \"method\": \"GET\",\n          \"path\": \"/api/v1/tasks/{{taskId}}\"\n        },\n        \"response\": {\n          \"taskId\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.task_id\"\n              },\n              {\n                \"$ref\": \"taskId\"\n              }\n            ]\n          },\n          \"status\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.status\"\n              },\n              \"pending\"\n            ]\n          },\n          \"message\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.error.message\"\n              },\n              {\n                \"$ref\": \"response.message\"\n              }\n            ]\n          },\n          \"videos\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.result.video_url\"\n              },\n              {\n                \"$ref\": \"response.video_url\"\n              }\n            ]\n          },\n          \"errorPaths\": [\n            \"error.code\"\n          ],\n          \"resultEphemeral\": true\n        }\n      }\n    ]\n  }\n}\n```\n<!-- OPENDESIGN_PLUGIN_MANIFEST_END -->\n",
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "API Key",
+        "required": true
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "volcengine-subtitle-erase-standard",
+        "label": "火山 AI MediaKit 字幕擦除（标准版）",
+        "capabilities": [
+          "video"
+        ],
+        "operations": [
+          "subtitleErase"
+        ],
+        "scopes": [
+          "user.custom-channel",
+          "canvas",
+          "creation"
+        ],
+        "baseUrl": "https://mediakit.cn-beijing.volces.com",
+        "requiresPublicMediaUrls": true,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "recommendedModels": [
+          {
+            "model": "erase-video-subtitle",
+            "label": "字幕擦除（标准版）",
+            "note": "速度快、成本低，适合通用场景"
+          }
+        ],
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "model",
+            "description": "字幕擦除端点标识。"
+          },
+          {
+            "name": "videos",
+            "type": "media[]",
+            "required": true,
+            "mapping": "video_url",
+            "description": "待擦除字幕的视频。"
+          },
+          {
+            "name": "providerOptions",
+            "type": "object",
+            "required": false,
+            "mapping": "provider-specific fields",
+            "description": "插件命名空间内的厂商扩展字段。"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/api/v1/tools/erase-video-subtitle",
+          "contentType": "application/json",
+          "body": {
+            "video_url": {
+              "$omitEmpty": {
+                "$first": {
+                  "$map": {
+                    "from": {
+                      "$ref": "request.videos"
+                    },
+                    "as": "media",
+                    "in": {
+                      "$ref": "media.value"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "poll": {
+          "method": "GET",
+          "path": "/api/v1/tasks/{{taskId}}"
+        },
+        "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$ref": "response.task_id"
+              },
+              {
+                "$ref": "taskId"
+              }
+            ]
+          },
+          "status": {
+            "$coalesce": [
+              {
+                "$ref": "response.status"
+              },
+              "pending"
+            ]
+          },
+          "message": {
+            "$coalesce": [
+              {
+                "$ref": "response.error.message"
+              },
+              {
+                "$ref": "response.message"
+              }
+            ]
+          },
+          "videos": {
+            "$coalesce": [
+              {
+                "$ref": "response.result.video_url"
+              },
+              {
+                "$ref": "response.video_url"
+              }
+            ]
+          },
+          "errorPaths": [
+            "error.code"
+          ],
+          "resultEphemeral": true
+        }
+      },
+      {
+        "id": "volcengine-subtitle-erase-pro",
+        "label": "火山 AI MediaKit 字幕擦除（精细化版）",
+        "capabilities": [
+          "video"
+        ],
+        "operations": [
+          "subtitleErase"
+        ],
+        "scopes": [
+          "user.custom-channel",
+          "canvas",
+          "creation"
+        ],
+        "baseUrl": "https://mediakit.cn-beijing.volces.com",
+        "requiresPublicMediaUrls": true,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "recommendedModels": [
+          {
+            "model": "erase-video-subtitle-pro",
+            "label": "字幕擦除（精细化版，v5）",
+            "note": "无痕修复，画质更高；默认推荐"
+          },
+          {
+            "model": "erase-video-subtitle-pro",
+            "label": "字幕擦除（精细化版，v5.6）",
+            "note": "新增多语种字幕支持，耗时更长"
+          }
+        ],
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "model",
+            "description": "字幕擦除端点标识。"
+          },
+          {
+            "name": "videos",
+            "type": "media[]",
+            "required": true,
+            "mapping": "video_url",
+            "description": "待擦除字幕的视频。"
+          },
+          {
+            "name": "modelVersion",
+            "type": "string",
+            "required": false,
+            "mapping": "model_version",
+            "description": "擦除算法版本：v4 / v5 / v5.6。"
+          },
+          {
+            "name": "providerOptions",
+            "type": "object",
+            "required": false,
+            "mapping": "provider-specific fields",
+            "description": "插件命名空间内的厂商扩展字段。"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/api/v1/tools/erase-video-subtitle-pro",
+          "contentType": "application/json",
+          "body": {
+            "video_url": {
+              "$omitEmpty": {
+                "$first": {
+                  "$map": {
+                    "from": {
+                      "$ref": "request.videos"
+                    },
+                    "as": "media",
+                    "in": {
+                      "$ref": "media.value"
+                    }
+                  }
+                }
+              }
+            },
+            "model_version": {
+              "$omitEmpty": {
+                "$coalesce": [
+                  {
+                    "$ref": "request.providerOptions.volcengine-subtitle-erase-pro.model_version"
+                  },
+                  {
+                    "$ref": "request.extra.modelVersion"
+                  },
+                  "v5"
+                ]
+              }
+            }
+          }
+        },
+        "poll": {
+          "method": "GET",
+          "path": "/api/v1/tasks/{{taskId}}"
+        },
+        "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$ref": "response.task_id"
+              },
+              {
+                "$ref": "taskId"
+              }
+            ]
+          },
+          "status": {
+            "$coalesce": [
+              {
+                "$ref": "response.status"
+              },
+              "pending"
+            ]
+          },
+          "message": {
+            "$coalesce": [
+              {
+                "$ref": "response.error.message"
+              },
+              {
+                "$ref": "response.message"
+              }
+            ]
+          },
+          "videos": {
+            "$coalesce": [
+              {
+                "$ref": "response.result.video_url"
+              },
+              {
+                "$ref": "response.video_url"
+              }
+            ]
+          },
+          "errorPaths": [
+            "error.code"
+          ],
+          "resultEphemeral": true
+        }
+      }
+    ]
+  }
+}

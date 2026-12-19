@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">openDesign</title>
+  <desc id="desc">openDesign od monogram loading mark.</desc>
+  <g fill="none" stroke="#000" stroke-width="21" stroke-linecap="round">
+    <circle cx="88" cy="139" r="39"/>
+    <circle cx="174" cy="151" r="39"/>
+    <path d="M213 82v108"/>
+  </g>
+</svg>

@@ -1,0 +1,32 @@
+{
+  "dataDeletion": {
+    "backend-py/src/opendesign_backend/domains/assistant_engine/turn_budget.py": 1,
+    "backend-py/src/opendesign_backend/domains/deletion.py": 1,
+    "backend-py/src/opendesign_backend/domains/depth_components.py": 7,
+    "backend-py/src/opendesign_backend/domains/desktop_bridge.py": 1,
+    "backend-py/src/opendesign_backend/domains/desktop_storage/brand_migration.py": 1,
+    "backend-py/src/opendesign_backend/domains/desktop_storage/cleanup.py": 2,
+    "backend-py/src/opendesign_backend/domains/desktop_storage/location.py": 3,
+    "backend-py/src/opendesign_backend/domains/desktop_storage/migrate.py": 2,
+    "backend-py/src/opendesign_backend/domains/desktop_update.py": 10,
+    "backend-py/src/opendesign_backend/domains/diagnostics/environment.py": 1,
+    "backend-py/src/opendesign_backend/domains/modelconfig.py": 2,
+    "backend-py/src/opendesign_backend/domains/plugins/fetch.py": 3,
+    "backend-py/src/opendesign_backend/domains/plugins/install.py": 3,
+    "backend-py/src/opendesign_backend/domains/plugins/registry.py": 1,
+    "backend-py/src/opendesign_backend/domains/reference_storage.py": 2,
+    "backend-py/src/opendesign_backend/domains/resource_derive.py": 3,
+    "backend-py/src/opendesign_backend/domains/skill/auth.py": 2,
+    "backend-py/src/opendesign_backend/domains/skills.py": 4,
+    "backend-py/src/opendesign_backend/domains/supporttrace.py": 1,
+    "backend-py/src/opendesign_backend/domains/uploads.py": 15,
+    "backend-py/src/opendesign_backend/runtime/credentials.py": 1,
+    "backend-py/src/opendesign_backend/runtime/runtimeinfo.py": 2,
+    "desktop/src/main.ts": 1,
+    "desktop/src/single-instance.ts": 2,
+    "desktop/src/update-helper.ts": 4
+  },
+  "corsCount": 0,
+  "authLoopbackSha256": "e66fafedb88bb8bb0b83c9ac899a6049654da57bb0aaeae09c6a14a36cbe8ac9",
+  "originGuardCount": 19
+}

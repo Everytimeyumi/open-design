@@ -1,0 +1,55 @@
+services:
+  backend:
+    image: opendesign-backend:local
+    build:
+      context: .
+      dockerfile: backend-py/Dockerfile
+    environment:
+      CANVAS_PROFILE: server
+      # 容器内监听所有接口，供同一 Compose 网络中的 web 反代访问。宿主机不要对所有网卡发布 8080。
+      CANVAS_BACKEND_ADDR: ":8080"
+      CANVAS_BACKEND_DATA_DIR: /data
+      CANVAS_WORKER_CONCURRENCY: ${CANVAS_WORKER_CONCURRENCY:-3}
+      CANVAS_ALLOW_PRIVATE_UPSTREAMS: ${CANVAS_ALLOW_PRIVATE_UPSTREAMS:-true}
+      CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS: ${CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS:-}
+    volumes:
+      - backend-data:/data
+    restart: unless-stopped
+    develop:
+      watch:
+        - action: rebuild
+          path: ./backend-py
+          ignore:
+            - .venv/
+            - tests/
+
+  web:
+    image: opendesign-web:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    develop:
+      watch:
+        - action: rebuild
+          path: ./web
+          ignore:
+            - node_modules/
+            - dist/
+            - tsconfig.tsbuildinfo
+        - action: rebuild
+          path: ./Dockerfile
+        - action: rebuild
+          path: ./nginx.conf
+        - action: rebuild
+          path: ./VERSION
+        - action: rebuild
+          path: ./CHANGELOG.md
+
+volumes:
+  backend-data:

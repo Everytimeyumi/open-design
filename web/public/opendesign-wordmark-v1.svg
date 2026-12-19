@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 190" role="img" aria-labelledby="title desc">
+  <title id="title">openDesign</title>
+  <desc id="desc">White openDesign wordmark with od monogram.</desc>
+  <defs>
+    <linearGradient id="bg" x1="28" y1="20" x2="236" y2="244" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2EC5FF"/>
+      <stop offset=".5" stop-color="#6953FF"/>
+      <stop offset="1" stop-color="#B44CFF"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(8 15) scale(.84)">
+    <rect x="8" y="8" width="240" height="240" rx="66" fill="url(#bg)"/>
+    <circle cx="88" cy="139" r="39" fill="none" stroke="#fff" stroke-width="21"/>
+    <circle cx="174" cy="151" r="39" fill="none" stroke="#fff" stroke-width="21"/>
+    <path d="M213 82v108" fill="none" stroke="#fff" stroke-width="21" stroke-linecap="round"/>
+  </g>
+  <text x="252" y="137" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="104" font-weight="700" letter-spacing="-5">openDesign</text>
+</svg>

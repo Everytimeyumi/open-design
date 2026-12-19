@@ -1,0 +1,1007 @@
+[
+ {
+  "method": "DELETE",
+  "path": "/asset-folders/:id",
+  "readOnly": false
+ },
+ {
+  "method": "DELETE",
+  "path": "/assets/:id",
+  "readOnly": false
+ },
+ {
+  "method": "DELETE",
+  "path": "/canvas-folders/:id",
+  "readOnly": false
+ },
+ {
+  "method": "DELETE",
+  "path": "/canvas-projects/:id",
+  "readOnly": false
+ },
+ {
+  "method": "DELETE",
+  "path": "/canvas-projects/:id/drawings/:drawingId",
+  "readOnly": false
+ },
+ {
+  "method": "DELETE",
+  "path": "/creation-conversations/:id",
+  "readOnly": false
+ },
+ {
+  "method": "DELETE",
+  "path": "/plugins/:id",
+  "readOnly": false
+ },
+ {
+  "method": "DELETE",
+  "path": "/projects/:id",
+  "readOnly": false
+ },
+ {
+  "method": "DELETE",
+  "path": "/projects/:id/asset-folders/:folderId",
+  "readOnly": false
+ },
+ {
+  "method": "DELETE",
+  "path": "/projects/:id/assets/:assetId",
+  "readOnly": false
+ },
+ {
+  "method": "DELETE",
+  "path": "/projects/:id/canvas-links/:canvasId/units/:unitId",
+  "readOnly": false
+ },
+ {
+  "method": "DELETE",
+  "path": "/projects/:id/canvases/:canvasId",
+  "readOnly": false
+ },
+ {
+  "method": "DELETE",
+  "path": "/projects/:id/characters/:assetId/voice",
+  "readOnly": false
+ },
+ {
+  "method": "DELETE",
+  "path": "/projects/:id/shots/:shotId",
+  "readOnly": false
+ },
+ {
+  "method": "DELETE",
+  "path": "/projects/:id/shots/:shotId/assets/:referenceId",
+  "readOnly": false
+ },
+ {
+  "method": "DELETE",
+  "path": "/projects/:id/units/:unitId",
+  "readOnly": false
+ },
+ {
+  "method": "DELETE",
+  "path": "/resources/playback-cache",
+  "readOnly": false
+ },
+ {
+  "method": "DELETE",
+  "path": "/settings/prompt-templates/:operation",
+  "readOnly": false
+ },
+ {
+  "method": "DELETE",
+  "path": "/skills/:id",
+  "readOnly": false
+ },
+ {
+  "method": "DELETE",
+  "path": "/skills/:id/add",
+  "readOnly": false
+ },
+ {
+  "method": "DELETE",
+  "path": "/skills/:id/like",
+  "readOnly": false
+ },
+ {
+  "method": "DELETE",
+  "path": "/style-profiles/:id",
+  "readOnly": false
+ },
+ {
+  "method": "GET",
+  "path": "/asset-folders",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/assets",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/assets/:id",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/canvas-folders",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/canvas-projects",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/canvas-projects/:id",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/canvas-projects/:id/drawings",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/canvas-projects/:id/drawings/:drawingId",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/canvas-projects/:id/events",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/canvas-projects/:id/history",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/canvas-projects/:id/history/:snapshotId",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/creation-conversations",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/creation-conversations/:id",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/creation-runs",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/creation-runs/:id",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/creation-runs/:id/canvas-snapshot",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/:id/files/*filepath",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/:id/package",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/opendesign-plugin-eagle-asset-connector/items",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/opendesign-plugin-eagle-asset-connector/items/:itemId/file",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/opendesign-plugin-eagle-asset-connector/items/:itemId/thumbnail",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/opendesign-plugin-eagle-asset-connector/library",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/catalog",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/eagle-asset-connector/items",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/eagle-asset-connector/items/:itemId/file",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/eagle-asset-connector/items/:itemId/thumbnail",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/eagle-asset-connector/library",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/eagle/items",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/eagle/items/:itemId/file",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/eagle/items/:itemId/thumbnail",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/eagle/library",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/market/curated",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/market/readme",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/market/search",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/packages/enabled",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/status",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/plugins/updates",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/project-folders",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/projects",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/projects/:id",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/projects/:id/asset-candidates",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/projects/:id/asset-folders",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/projects/:id/assets",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/projects/:id/canvases",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/projects/:id/canvases/:canvasId/production-context",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/projects/:id/chapter-apply-receipts",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/projects/:id/characters/:assetId",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/projects/:id/core",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/projects/:id/overview",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/projects/:id/units",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/projects/:id/units/:unitId",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/projects/:id/units/:unitId/workspace",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/resources",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/resources/:id",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/resources/:id/file",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/resources/storage-usage",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/settings/prompt-templates",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/skills",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/skills/:id",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/skills/:id/bundle",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/skills/:id/file",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/skills/:id/file/raw",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/skills/:id/files",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/skills/:id/search",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/skills/added",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/skills/market/catalog",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/skills/market/public",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/skills/market/releases/:skillId/:releaseId",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/skills/market/search",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/skills/market/versions/:skillId",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/style-profiles",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/tasks",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/tasks/:id",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/tasks/:id/logs",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/tasks/:id/text-deltas",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/tasks/:id/text-events",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/tasks/by-operation/:operationId",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/voice-profiles",
+  "readOnly": true
+ },
+ {
+  "method": "PATCH",
+  "path": "/asset-folders/:id",
+  "readOnly": false
+ },
+ {
+  "method": "PATCH",
+  "path": "/assets/folder",
+  "readOnly": false
+ },
+ {
+  "method": "PATCH",
+  "path": "/creation-runs/:id",
+  "readOnly": false
+ },
+ {
+  "method": "PATCH",
+  "path": "/projects/:id",
+  "readOnly": false
+ },
+ {
+  "method": "PATCH",
+  "path": "/projects/:id/asset-folders/:folderId",
+  "readOnly": false
+ },
+ {
+  "method": "PATCH",
+  "path": "/projects/:id/assets/:assetId",
+  "readOnly": false
+ },
+ {
+  "method": "PATCH",
+  "path": "/projects/:id/characters/:assetId",
+  "readOnly": false
+ },
+ {
+  "method": "PATCH",
+  "path": "/projects/:id/folder",
+  "readOnly": false
+ },
+ {
+  "method": "PATCH",
+  "path": "/projects/:id/units/:unitId",
+  "readOnly": false
+ },
+ {
+  "method": "PATCH",
+  "path": "/projects/:id/units/reorder",
+  "readOnly": false
+ },
+ {
+  "method": "PATCH",
+  "path": "/projects/:id/workflow-steps/:stepId",
+  "readOnly": false
+ },
+ {
+  "method": "PATCH",
+  "path": "/resources/storage-usage",
+  "readOnly": false
+ },
+ {
+  "method": "PATCH",
+  "path": "/settings/prompt-templates/:operation",
+  "readOnly": false
+ },
+ {
+  "method": "PATCH",
+  "path": "/style-profiles/:id",
+  "readOnly": false
+ },
+ {
+  "method": "PATCH",
+  "path": "/style-profiles/:id/favorite",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/asset-folders",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/assets/batch",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/canvas-projects/:id/history/:snapshotId/restore",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/creation-conversations/import",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/creation-runs",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/creation-runs/:id/canvas",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/creation-runs/:id/canvas-commit",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/creation-runs/:id/claim",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/creation-runs/:id/execute",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/creation-runs/:id/heartbeat",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/creation-runs/:id/proposal-approve",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/creation-runs/:id/proposal-invalidate",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/creation-runs/:id/release",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/creation-runs/:id/submissions/approve",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/creation-runs/:id/submissions/prepare",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/depth-captures",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/plugins",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/plugins/:id/disable",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/plugins/:id/enable",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/plugins/:id/load-error",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/plugins/:id/update",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/plugins/opendesign-plugin-eagle-asset-connector/folders",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/plugins/opendesign-plugin-eagle-asset-connector/items",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/plugins/eagle-asset-connector/folders",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/plugins/eagle-asset-connector/items",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/plugins/eagle/folders",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/plugins/eagle/items",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/plugins/install",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/project-folders",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/projects",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/projects/:id/asset-candidates",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/projects/:id/asset-candidates/:candidateId/confirm",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/projects/:id/asset-folders",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/projects/:id/assets",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/projects/:id/assets/:assetId/versions",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/projects/:id/canvas-links",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/projects/:id/canvases/:canvasId/production-context",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/projects/:id/characters",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/projects/:id/duplicate",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/projects/:id/shots",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/projects/:id/shots/:shotId/assets",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/projects/:id/shots/:shotId/revisions",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/projects/:id/units",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/projects/:id/units/import",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/projects/:id/workflow-steps/:stepId/task-output",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/projects/:id/workflows",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/resources",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/resources/:id/frames",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/resources/:id/playback",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/resources/:id/separate-audio",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/resources/uploads",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/resources/uploads/:id/complete",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/skills",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/skills/:id/add",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/skills/:id/like",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/skills/:id/sync",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/skills/install",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/skills/install/github",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/style-profiles",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/style-profiles/:id/use",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/tasks",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/tasks/:id/cancel",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/tasks/:id/query-provider",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/tasks/:id/recover",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/tasks/:id/retry",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/tasks/:id/text-deltas",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/tasks/:id/text-replay-complete",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/timeline/render-plan",
+  "readOnly": true
+ },
+ {
+  "method": "POST",
+  "path": "/timeline/renders",
+  "readOnly": false
+ },
+ {
+  "method": "POST",
+  "path": "/timeline/transcriptions",
+  "readOnly": false
+ },
+ {
+  "method": "PUT",
+  "path": "/assets/:id",
+  "readOnly": false
+ },
+ {
+  "method": "PUT",
+  "path": "/canvas-folders/:id",
+  "readOnly": false
+ },
+ {
+  "method": "PUT",
+  "path": "/canvas-projects/:id",
+  "readOnly": false
+ },
+ {
+  "method": "PUT",
+  "path": "/canvas-projects/:id/drawings/:drawingId",
+  "readOnly": false
+ },
+ {
+  "method": "PUT",
+  "path": "/creation-conversations/:id",
+  "readOnly": false
+ },
+ {
+  "method": "PUT",
+  "path": "/plugins/:id/activation",
+  "readOnly": false
+ },
+ {
+  "method": "PUT",
+  "path": "/projects/:id/characters/:assetId/representations",
+  "readOnly": false
+ },
+ {
+  "method": "PUT",
+  "path": "/projects/:id/characters/:assetId/voice",
+  "readOnly": false
+ },
+ {
+  "method": "PUT",
+  "path": "/projects/:id/units/:unitId/shots",
+  "readOnly": false
+ },
+ {
+  "method": "PUT",
+  "path": "/resources/uploads/:id/chunks/:index",
+  "readOnly": false
+ },
+ {
+  "method": "PUT",
+  "path": "/skills/:id",
+  "readOnly": false
+ },
+ {
+  "method": "GET",
+  "path": "/workspace/bootstrap",
+  "readOnly": true
+ },
+ {
+  "method": "GET",
+  "path": "/workspace/model-config",
+  "readOnly": true
+ },
+ {
+  "method": "POST",
+  "path": "/ai/models",
+  "readOnly": false
+ },
+ {
+  "method": "PUT",
+  "path": "/workspace/model-config",
+  "readOnly": false
+ }
+]

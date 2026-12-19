@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">openDesign</title>
+  <desc id="desc">openDesign od monogram on a cyan-to-violet rounded square.</desc>
+  <defs>
+    <linearGradient id="bg" x1="120" y1="80" x2="920" y2="960" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2EC5FF"/>
+      <stop offset=".5" stop-color="#6953FF"/>
+      <stop offset="1" stop-color="#B44CFF"/>
+    </linearGradient>
+    <radialGradient id="sheen" cx=".24" cy=".12" r=".9">
+      <stop stop-color="#fff" stop-opacity=".24"/>
+      <stop offset=".58" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="24" y="24" width="976" height="976" rx="220" fill="url(#bg)"/>
+  <rect x="24" y="24" width="976" height="976" rx="220" fill="url(#sheen)"/>
+  <g transform="translate(212 212) scale(2.34)" fill="none" stroke="#fff" stroke-width="21" stroke-linecap="round">
+    <circle cx="88" cy="139" r="39"/>
+    <circle cx="174" cy="151" r="39"/>
+    <path d="M213 82v108"/>
+  </g>
+  <rect x="25" y="25" width="974" height="974" rx="219" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="2"/>
+</svg>

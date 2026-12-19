@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">openDesign</title>
+  <desc id="desc">openDesign od monogram on a cyan-to-violet rounded square.</desc>
+  <defs>
+    <linearGradient id="bg" x1="28" y1="20" x2="228" y2="236" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2EC5FF"/>
+      <stop offset=".5" stop-color="#6953FF"/>
+      <stop offset="1" stop-color="#B44CFF"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="66" fill="url(#bg)"/>
+  <circle cx="88" cy="139" r="39" fill="none" stroke="#fff" stroke-width="21"/>
+  <circle cx="174" cy="151" r="39" fill="none" stroke="#fff" stroke-width="21"/>
+  <path d="M213 82v108" fill="none" stroke="#fff" stroke-width="21" stroke-linecap="round"/>
+</svg>

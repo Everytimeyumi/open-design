@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">openDesign app icon concept B</title>
+  <desc id="desc">Gradient od monogram centered on a white rounded square.</desc>
+  <defs>
+    <linearGradient id="mark" gradientUnits="userSpaceOnUse" x1="200" y1="240" x2="822" y2="790">
+      <stop offset="0" stop-color="#18B4F0"/>
+      <stop offset="0.5" stop-color="#5A4BFF"/>
+      <stop offset="1" stop-color="#A63BFF"/>
+    </linearGradient>
+  </defs>
+  <rect x="24" y="24" width="976" height="976" rx="220" fill="#fff"/>
+  <g stroke="url(#mark)" stroke-width="76" fill="none" stroke-linecap="round">
+    <path d="M416.2 538.3 A112 112 0 1 1 287.8 538.3"/>
+    <circle cx="672" cy="630" r="112"/>
+    <line x1="784" y1="260" x2="784" y2="742"/>
+  </g>
+  <rect x="24.5" y="24.5" width="975" height="975" rx="219.5" fill="none" stroke="#e4e4e4" stroke-width="1"/>
+</svg>
