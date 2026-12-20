@@ -432,6 +432,112 @@ def _materialize_video_outputs(conn, data_dir, user_id, task_id, videos):
     return materialized
 
 
+def _materialize_audio_outputs(conn, data_dir, user_id, task_id, audios):
+    """音频资源落库后补齐 generation_output 与 asset，供任务详情/绑定画布消费。"""
+    if not data_dir:
+        return audios
+    from ..projects import _rows
+
+    materialized = []
+    now = _db_now()
+    for index, audio in enumerate(audios):
+        item = dict(audio)
+        resource_id = (item.get("resourceId") or "").strip()
+        if not resource_id:
+            materialized.append(item)
+            continue
+        resources = _rows(conn, "SELECT * FROM resources WHERE id = ? AND user_id = ? AND status = 'ready' LIMIT 1",
+                          (resource_id, user_id))
+        if not resources:
+            materialized.append(item)
+            continue
+        resource = resources[0]
+        effect_key = "materialize:" + task_id + ":" + str(index)
+        asset_id = "generation_" + hashlib.sha256(effect_key.encode("utf-8")).hexdigest()
+        content_url = "/api/resources/" + resource_id + "/file"
+        payload = {
+            "id": asset_id,
+            "kind": "audio",
+            "title": "生成结果",
+            "coverUrl": content_url,
+            "tags": [],
+            "source": "生成任务",
+            "metadata": {"generationEffectKey": effect_key, "taskId": task_id, "outputIndex": index},
+            "data": {
+                "url": content_url,
+                "storageKey": "resource:" + resource_id,
+                "durationMs": resource.get("duration_ms") or 0,
+                "bytes": resource["size"],
+                "mimeType": resource["mime_type"],
+            },
+        }
+        item.pop("dataUrl", None)
+        item.update({"resourceId": resource_id, "mimeType": resource["mime_type"],
+                     "bytes": resource["size"], "storageKey": "resource:" + resource_id,
+                     "url": content_url})
+        output = {"outputIndex": index, "mediaType": "audio", "resourceId": resource_id,
+                  "providerArtifactRef": "resource:" + resource_id,
+                  "materializedAssetId": asset_id, "effectKey": effect_key}
+        with _tx(conn):
+            conn.execute(
+                "INSERT INTO assets (id, user_id, kind, category, status, title, payload_json, created_at, updated_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
+                "kind=excluded.kind, category=excluded.category, status=excluded.status, "
+                "payload_json=excluded.payload_json, updated_at=excluded.updated_at",
+                (asset_id, user_id, "audio", "generation", "ready", "生成结果",
+                 json.dumps(payload, ensure_ascii=False), now, now))
+            conn.execute(
+                "INSERT OR REPLACE INTO results (id, user_id, task_id, kind, payload, created_at) "
+                "VALUES (?,?,?,?,?,?)",
+                ("generation_output_" + task_id + "_" + str(index), user_id, task_id,
+                 "generation_output", json.dumps(output, ensure_ascii=False), now))
+        materialized.append(item)
+    return materialized
+
+
+def repair_missing_audio_outputs(conn, data_dir, task_id=None, user_id=None):
+    """补齐历史成功音频任务缺失的 generation_output 与素材行（幂等）。"""
+    if not data_dir:
+        return 0
+    from ..projects import _rows
+
+    clauses = ["type = 'canvas_audio'", "status = 'succeeded'",
+               "NOT EXISTS (SELECT 1 FROM results r WHERE r.task_id = tasks.id AND r.kind = 'generation_output')"]
+    params = []
+    if task_id:
+        clauses.append("id = ?")
+        params.append(task_id)
+    if user_id:
+        clauses.append("user_id = ?")
+        params.append(user_id)
+    rows = _rows(conn, "SELECT id, user_id, result_json FROM tasks WHERE " + " AND ".join(clauses), params)
+    repaired = 0
+    for row in rows:
+        try:
+            result = json.loads(row["result_json"] or "{}")
+        except ValueError:
+            continue
+        if not isinstance(result, dict):
+            continue
+        audios = result.get("audios")
+        items = [item for item in audios if isinstance(item, dict) and (item.get("resourceId") or "").strip()] \
+            if isinstance(audios, list) else []
+        audio = result.get("audio")
+        if not items and isinstance(audio, dict) and (audio.get("resourceId") or "").strip():
+            items = [audio]
+        if not items:
+            continue
+        before = conn.execute(
+            "SELECT COUNT(*) FROM results WHERE task_id = ? AND kind = 'generation_output'",
+            (row["id"],)).fetchone()[0]
+        _materialize_audio_outputs(conn, data_dir, row["user_id"], row["id"], items)
+        after = conn.execute(
+            "SELECT COUNT(*) FROM results WHERE task_id = ? AND kind = 'generation_output'",
+            (row["id"],)).fetchone()[0]
+        repaired += max(0, after - before)
+    return repaired
+
+
 async def execute_text_task(conn, user_id, task_id, data_dir=None):
     from .. import textreplay
 
@@ -982,6 +1088,10 @@ async def execute_modelscope_audio_task(conn, user_id, task_id, config, data_dir
             resource_id = stored.get("resourceId") or ""
             audio = {**stored, "url": "/api/resources/" + resource_id + "/file",
                      "storageKey": "resource:" + resource_id}
+            materialized = _materialize_audio_outputs(conn, data_dir, user_id, task_id, [audio]) if resource_id else []
+            if materialized:
+                audio = materialized[0]
+                result["audios"] = materialized
         result["audio"] = audio
         result["outputs"] = ([{"outputIndex": 0, "mediaType": "audio", "resourceId": resource_id,
                                "providerArtifactRef": "resource:" + resource_id}] if resource_id else [])
@@ -1048,6 +1158,9 @@ async def execute_audio_task(conn, user_id, task_id, config, data_dir=None):
             resource_id = stored.get("resourceId") or ""
             audio = {**stored, "url": "/api/resources/" + resource_id + "/file",
                      "storageKey": "resource:" + resource_id}
+            materialized = _materialize_audio_outputs(conn, data_dir, user_id, task_id, [audio]) if resource_id else []
+            if materialized:
+                audio = materialized[0]
         result["audio"] = audio
         outputs = []
         if resource_id:

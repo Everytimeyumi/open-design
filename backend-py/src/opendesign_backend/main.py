@@ -158,6 +158,23 @@ def _install_continuation_worker(app, data_dir):
             task.cancel()
 
 
+def _repair_legacy_audio_outputs(data_dir):
+    """补齐旧版本成功音频任务缺失的 generation_output / 素材行，失败不阻塞启动。"""
+    import sqlite3
+    from .domains.task import worker as task_worker
+    db_path = os.path.join(data_dir, "open_ai_canvas.db")
+    if not os.path.exists(db_path):
+        return
+    conn = sqlite3.connect(db_path, timeout=30)
+    try:
+        conn.execute("PRAGMA busy_timeout=5000")
+        task_worker.repair_missing_audio_outputs(conn, data_dir)
+    except Exception:
+        pass
+    finally:
+        conn.close()
+
+
 def main(argv=None) -> None:
     args = list(sys.argv[1:] if argv is None else argv)
     cfg = from_env(os.environ.get("CANVAS_PROFILE", "server"))
@@ -169,6 +186,7 @@ def main(argv=None) -> None:
     lock = workspace_lock.acquire(data_dir)
     try:
         app = create_app(cfg, data_dir)
+        _repair_legacy_audio_outputs(data_dir)
         _install_worker(app, data_dir)
         _install_continuation_worker(app, data_dir)
         sock, inherited = _listening_socket(cfg)

@@ -22,6 +22,7 @@ from opendesign_backend.domains.generation import executor as generation_executo
 from opendesign_backend.domains.media import materialize as media_materialize
 from opendesign_backend.domains.operations.errors import OperationError
 from opendesign_backend.domains.task import capability as task_capability
+from opendesign_backend.domains.task import reads as task_reads
 from opendesign_backend.domains.task import worker as task_worker
 from opendesign_backend.domains.task import worker_loop as task_worker_loop
 
@@ -244,3 +245,10 @@ async def test_execute_audio_task_writes_fixed_result_shape(conn, tmp_path, monk
     stored = json.loads(row[1])
     assert stored["mode"] == "audio"
     assert stored["audio"]["storageKey"].startswith("resource:")
+    detail = task_reads.task_detail(conn, user_id, task_id)
+    assert detail["resultState"] == "READY"
+    assert detail["outcome"]["phase"] == "ready"
+    asset_id = detail["outputs"][0]["materializedAssetId"]
+    assert asset_id
+    asset_row = conn.execute("SELECT kind FROM assets WHERE id = ? AND user_id = ?", (asset_id, user_id)).fetchone()
+    assert asset_row and asset_row[0] == "audio"

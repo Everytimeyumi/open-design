@@ -14,7 +14,7 @@ from opendesign_backend.domains import assets, library, workspace
 from opendesign_backend.domains.plugins import catalog as plugins_catalog
 from opendesign_backend.domains.protocol import builtin as protocol_builtin
 from opendesign_backend.domains.task import (admission as task_admission, list as task_list, reads as task_reads,
-                                             worker_loop as task_worker_loop)
+                                             worker as task_worker, worker_loop as task_worker_loop)
 from opendesign_backend.domains.protocol.helpers import normalize_status
 
 SCHEMA = pathlib.Path(__file__).resolve().parents[1] / "src/opendesign_backend/runtime/schema_v29.sql"
@@ -643,9 +643,56 @@ async def test_modelscope_audio_task_materializes_music(conn, upstream, tmp_path
     assert result["mode"] == "audio"
     assert result["audio"]["resourceId"] and result["audio"]["storageKey"] == "resource:" + result["audio"]["resourceId"]
     assert result["outputs"][0]["mediaType"] == "audio"
+    assert result["audios"][0]["resourceId"] == result["audio"]["resourceId"]
+    detail = task_reads.task_detail(conn, uid, summary["id"])
+    assert detail["resultState"] == "READY"
+    assert detail["outcome"]["phase"] == "ready"
+    asset_id = detail["outputs"][0]["materializedAssetId"]
+    assert asset_id
+    assert detail["outputs"][0]["resourceId"] == result["audio"]["resourceId"]
+    asset = assets.asset_detail(conn, uid, asset_id)
+    assert asset["kind"] == "audio"
+    assert asset["data"]["storageKey"] == "resource:" + result["audio"]["resourceId"]
+    assert asset["data"]["mimeType"] == "audio/mpeg"
+    library.validate_document(json.dumps(asset).encode())
+    listed = task_list.task_summaries(conn, uid, 50, "", False)[0]
+    assert listed["resultState"] == "READY" and listed["outcome"]["phase"] == "ready"
+    assert listed["outputs"][0]["materializedAssetId"] == asset_id
     body = upstream.captured["audio_create_body"]
     assert body["lyrics"] == "[Verse] 微风吹过夏日的街道" and body["duration"] == 30
     assert upstream.captured["poll_task_type"] == "audio_generation"
+
+
+@pytest.mark.asyncio
+async def test_repair_missing_audio_outputs_restores_legacy_task(conn, upstream, tmp_path):
+    uid = _uid(conn)
+    base = f"http://127.0.0.1:{upstream.server_address[1]}/v1"
+    summary = task_admission.admit(conn, uid, {
+        "type": "canvas_audio", "prompt": "一首温暖的原声流行歌曲",
+        "input": {"mode": "audio", "prompt": "一首温暖的原声流行歌曲",
+                  "config": {"baseUrl": base, "model": "ACE-Step/acestep-v15-xl-sft",
+                             "interfaceType": "modelscope-audio"},
+                  "metadata": {"clientOperationId": "op-ms-audio-repair",
+                               "audioDuration": 30}}})
+    config_resolver = lambda task: {"baseURL": base, "apiKey": "synthetic-key",
+                                    "model": "ACE-Step/acestep-v15-xl-sft", "protocol": "modelscope-audio"}
+    await task_worker_loop.run_worker_loop(conn, str(tmp_path), "worker-1", config_resolver, max_iterations=5)
+    asset_id = task_reads.task_detail(conn, uid, summary["id"])["outputs"][0]["materializedAssetId"]
+    conn.execute("DELETE FROM results WHERE task_id = ?", (summary["id"],))
+    conn.execute("DELETE FROM assets WHERE id = ?", (asset_id,))
+    conn.commit()
+    legacy = task_reads.task_detail(conn, uid, summary["id"])
+    assert legacy["status"] == "succeeded"
+    assert legacy["resultState"] == "PENDING_MATERIALIZATION"
+    assert legacy["outcome"]["phase"] == "fetching"
+
+    assert task_worker.repair_missing_audio_outputs(conn, str(tmp_path), task_id=summary["id"]) == 1
+    repaired = task_reads.task_detail(conn, uid, summary["id"])
+    assert repaired["resultState"] == "READY"
+    assert repaired["outcome"]["phase"] == "ready"
+    assert repaired["outputs"][0]["materializedAssetId"] == asset_id
+    assert assets.asset_detail(conn, uid, asset_id)["kind"] == "audio"
+    assert task_worker.repair_missing_audio_outputs(conn, str(tmp_path), task_id=summary["id"]) == 0
 
 
 @pytest.mark.asyncio
