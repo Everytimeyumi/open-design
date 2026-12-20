@@ -72,6 +72,7 @@ export async function executeAssistantProposal({ proposal, nodes, claims, isHand
         try {
             confirmedInputs = await prepare();
         } catch (error) {
+            console.error("[repro:prepare-failed]", error);
             if (stillOwns && !stillOwns()) {
                 notify(CANVAS_OWNER_CHANGED_PROPOSAL_MESSAGE);
                 return;

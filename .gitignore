@@ -59,3 +59,22 @@ Thumbs.db
 .idea/
 .vscode/
 .cursor/
+
+# Local spec/working docs — never commit
+/AGENTS.md
+/AGENT_DEV_PROMPT.md
+/CLAUDE.md
+/docs/ARCHITECTURE.md
+/docs/DECISIONS/
+/docs/DESIGN.md
+/docs/FEATURES.md
+/docs/GOVERNANCE.md
+/docs/PRODUCT.md
+/docs/PROGRESS.md
+/docs/SCRIPTS.md
+/docs/VERIFICATION-CHECKLIST.md
+/docs/feature-inventory-and-backfill-plan.md
+/docs/features/
+/docs/media-source-distribution.md
+/docs/modelscope-api-inference.md
+/docs/modelscope-image-example.py
