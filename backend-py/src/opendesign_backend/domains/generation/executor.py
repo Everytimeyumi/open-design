@@ -89,6 +89,13 @@ async def run_image_task(config, prompt, params=None, submission_key=""):
     return result
 
 
+def token_plan_image_size(value):
+    """Token Plan 图片尺寸规整（供执行器与测试统一入口）。"""
+    from ..protocol import builtin as protocol_builtin
+
+    return protocol_builtin.token_plan_image_size(value)
+
+
 async def run_token_plan_image_task(config, prompt, params=None, submission_key=""):
     """阿里云 Token Plan 图片：原生 multimodal-generation 路径（同步出图）。
 
@@ -96,16 +103,20 @@ async def run_token_plan_image_task(config, prompt, params=None, submission_key=
     """
     from ..protocol import builtin as protocol_builtin
 
-    base_url = channel_url.clean_base(config.get("baseURL") or config.get("baseUrl") or "")
+    base_url = channel_url.token_plan_native_base(config.get("baseURL") or config.get("baseUrl") or "")
     api_key = config.get("apiKey") or ""
     if not base_url:
         raise internal_error("missing_base_url", "无法解析系统渠道配置")
     outbound.validate_custom_relay_url(base_url)
     params = params or {}
-    size = str(params.get("size") or config.get("size") or "").strip() or "1024*1024"
+    raw_size = params.get("size") or config.get("size") or ""
+    parameters = {"n": 1}
+    size = token_plan_image_size(raw_size)
+    if size:
+        parameters["size"] = size
     body = {"model": (config.get("model") or "").strip(),
             "input": {"messages": [{"role": "user", "content": [{"text": prompt}]}]},
-            "parameters": {"n": 1, "size": size.replace("x", "*").replace("X", "*")}}
+            "parameters": parameters}
     headers = {"Authorization": "Bearer " + api_key, "Content-Type": "application/json"}
     if submission_key:
         headers["Idempotency-Key"] = submission_key
@@ -354,7 +365,7 @@ async def run_token_plan_tts_task(config, text, params=None, submission_key=""):
     """
     from ..protocol import builtin as protocol_builtin
 
-    base_url = channel_url.clean_base(config.get("baseURL") or config.get("baseUrl") or "")
+    base_url = channel_url.token_plan_native_base(config.get("baseURL") or config.get("baseUrl") or "")
     api_key = config.get("apiKey") or ""
     if not base_url:
         raise internal_error("missing_base_url", "无法解析系统渠道配置")

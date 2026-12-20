@@ -10,7 +10,8 @@ from ..task import processing_worker as task_processing_worker
 from ..projects import _tx
 from ..protocol.builtin import (MODELSCOPE_AUDIO_PROTOCOL, MODELSCOPE_IMAGE_PROTOCOL,
                                 MODELSCOPE_VIDEO_PROTOCOL, TOKEN_PLAN_IMAGE_PROTOCOL,
-                                TOKEN_PLAN_VIDEO_PROTOCOL, processing_adapter)
+                                TOKEN_PLAN_VIDEO_PROTOCOL, apply_token_plan_protocol,
+                                processing_adapter)
 from ...runtime.dbutil import _db_now
 
 _RETIRED_MANAGED_MSG = "官方算力通道已下线，请改用你自己的模型渠道"
@@ -31,12 +32,22 @@ def _fail_task(conn, task, message, stage, reason):
     return {"taskId": task["id"], "failed": True, "reason": reason}
 
 
+def _task_media_capability(task_type):
+    if task_type in ("canvas_image", "image"):
+        return "image"
+    if task_type == "canvas_video" or task_type.startswith("video_"):
+        return "video"
+    if task_type == "canvas_audio":
+        return "audio"
+    return ""
+
+
 async def process_next_task(conn, data_dir, owner, config_resolver, lease_seconds=45):
     task = task_runtime.claim_next_task(conn, owner, lease_seconds)
     if task is None:
         return None
-    config = config_resolver(task)
     task_type = task["type"]
+    config = apply_token_plan_protocol(config_resolver(task), _task_media_capability(task_type))
     operation = (task.get("operation") or "").strip()
     protocol = (config.get("protocol") or config.get("interfaceType") or "").strip()
     processing_task = operation in _PROCESSING_OPERATIONS

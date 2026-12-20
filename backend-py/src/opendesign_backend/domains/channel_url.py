@@ -2,8 +2,35 @@
 
 生成任务、模型目录与内置助手都从这里取请求地址，同一渠道在两处不能拼出不同版本前缀。
 """
+from urllib.parse import urlparse
 
 API_PREFIXES = ["/api/plan/v3", "/api/v3", "/api/v1", "/v1beta", "/v1", "/v2", "/v3", "/v4"]
+
+_TOKEN_PLAN_HOST = "token-plan.cn-beijing.maas.aliyuncs.com"
+_TOKEN_PLAN_HOST_SUFFIX = ".maas.aliyuncs.com"
+
+
+def is_token_plan_base(value):
+    """判断渠道 Base URL 是否指向阿里云百炼 Token Plan / 工作区 MaaS 网关（忽略大小写）。"""
+    try:
+        host = (urlparse(clean_base(value)).hostname or "").lower()
+    except ValueError:
+        return False
+    return host == _TOKEN_PLAN_HOST or host.endswith(_TOKEN_PLAN_HOST_SUFFIX)
+
+
+def token_plan_native_base(value):
+    """把 Token Plan 渠道地址还原为原生媒体接口所在的站点根地址。
+
+    用户常把 OpenAI 兼容地址 .../compatible-mode/v1 填进渠道，原生 DashScope 路径
+    /api/v1/services/... 挂在站点根下；直接拼接会得到 .../compatible-mode/api/v1/...
+    这样的无效路径。非 Token Plan 地址（含本地 mock 与第三方中转）按原样清理返回。
+    """
+    clean = clean_base(value)
+    if not is_token_plan_base(clean):
+        return clean
+    parsed = urlparse(clean)
+    return f"{parsed.scheme}://{parsed.netloc}"
 
 
 def is_raw_base(value):

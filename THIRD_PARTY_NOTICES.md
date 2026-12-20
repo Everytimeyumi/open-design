@@ -12,7 +12,7 @@ openDesign 包含派生自以下上游开源项目的插件源码，并以运行
 
 | Upstream project | License | Copyright / author | How it is used in openDesign |
 | --- | --- | --- | --- |
-| [Open AI Canvas](https://github.com/ddcat-ai/open-ai-canvas) | `MIT` | Copyright (c) 2026 ddcat and Open AI Canvas contributors | 66 个 `plugin-packages/*` 声明式协议插件派生自该项目（`manifest.json` 作者为「影策 / Open AI Canvas contributors」并声明 `Apache-2.0`）。每个派生包内的 `LICENSE` 保留上游 MIT 版权与许可全文，并附 openDesign 的 Apache-2.0 正文；`plugins/opendesign-skills/LICENSE` 也保留上游 MIT 署名 |
+| [Open AI Canvas](https://github.com/ddcat-ai/open-ai-canvas) | `MIT` | Copyright (c) 2026 ddcat and Open AI Canvas contributors | 66 个 `plugin-packages/*` 声明式协议插件派生自该项目并声明 `Apache-2.0`。每个派生包内的 `LICENSE` 保留上游 MIT 版权与许可全文，并附 openDesign 的 Apache-2.0 正文；`plugins/opendesign-skills/LICENSE` 也保留上游 MIT 署名 |
 | [AgentScope](https://github.com/agentscope-ai/agentscope) | `Apache-2.0` | SysML team of Alibaba Tongyi Lab（PyPI 元数据 `Author-email`，Homepage 指向上游仓库） | `backend-py` 通过 `agentscope==2.0.13` 依赖使用（`backend-py/pyproject.toml`、`backend-py/uv.lock`），仅由 `domains/assistant_engine/agentscope_adapter.py` 导入；Python sidecar 随包携带 `agentscope-2.0.13.dist-info/licenses/LICENSE`；上游仓库无 NOTICE 文件，Apache-2.0 全文见根目录 [LICENSE](LICENSE) |
 
 说明：
@@ -83,7 +83,7 @@ FFmpeg 的 GPL/LGPL 许可证全文放在 `licenses/GPL-2.0.txt`、`licenses/GPL
 ## Plugins and packages
 
 - `plugin-packages/runway-video/LICENSE`：包含 Open AI Canvas MIT 许可声明（该包派生自 Open AI Canvas）、LiteLLM MIT 许可声明（Runway 派生协议映射部分）与 openDesign 的 Apache-2.0 正文，保留。
-- 73 个 `plugin-packages/*/manifest.json` 均声明 `license: Apache-2.0`，并各自随附 `LICENSE`：其中 66 个派生自 Open AI Canvas 的包保留上游 MIT 版权与许可全文及 openDesign 的 Apache-2.0 正文；7 个作者为 openDesign contributors 的包为 Apache-2.0 全文。
+- 73 个 `plugin-packages/*/manifest.json` 均声明 `license: Apache-2.0`，并各自随附 `LICENSE`：其中 66 个派生自 Open AI Canvas 的包保留上游 MIT 版权与许可全文及 openDesign 的 Apache-2.0 正文；其余 7 个包为 Apache-2.0 全文。
 - `plugins/opendesign-skills/LICENSE`：MIT，版权人包含 EveryTime玉米、openDesign contributors、basketikun、ddcat and Open AI Canvas contributors；保留 MIT 许可全文。
 - `packages/plugin-sdk/LICENSE`、`plugin-packages/opendesign-plugin-ll2|market|modelscope|slot-test/LICENSE`、`plugins/deepseek-harness/LICENSE`：随包附带 openDesign 的 Apache-2.0 许可全文。
 - `packages/plugin-sdk/package.json`、`plugin-packages/opendesign-plugin-ll2|market|modelscope|slot-test/package.json`：声明 `Apache-2.0`。

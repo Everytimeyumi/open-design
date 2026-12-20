@@ -50,7 +50,7 @@
   "id": "volcengine-mediakit-subtitle-erase",
   "name": "Volcengine MediaKit 字幕擦除",
   "version": "1.0.0",
-  "author": "影策 / Open AI Canvas contributors",
+  "author": "openDesign Contributors",
   "license": "Apache-2.0",
   "description": "火山引擎 AI MediaKit 字幕擦除独立请求协议插件。",
   "documentation": "<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>",

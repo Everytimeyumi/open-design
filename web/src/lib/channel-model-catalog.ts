@@ -1,5 +1,5 @@
 import { defaultModelCapabilityConfig, hasUserModelCapability, hasVersionedModelCapability, sanitizeServerImageCapability, versionedVideoCapability, type ModelCapabilityConfig, type VideoCapabilityConfig, type ImageCapabilityConfig } from "@/lib/model-capabilities";
-import { modelProtocolCapability, protocolForModelCatalog, protocolForOpenDesignCatalog, type ModelProtocol } from "@/lib/model-protocols";
+import { modelProtocolCapability, protocolForModelCatalog, protocolForOpenDesignCatalog, resolveTokenPlanMediaProtocol, type ModelProtocol } from "@/lib/model-protocols";
 import type { ModelChannel } from "@/stores/use-config-store";
 import { isOpenDesignEndpoint } from "@/lib/opendesign-video-contracts";
 import { openDesignImageContract } from "@/lib/opendesign-image-contracts";
@@ -177,7 +177,7 @@ export function mergeFetchedChannelModelProfiles(channel: ModelChannel, catalog:
                 next.push({ ...existing, model: item.id, capability: "image", protocol: inferredProtocol || existing.protocol || "openai-image", ...(item.displayName ? { displayName: item.displayName } : {}), capabilitySource: undefined, capabilityConfig: { version: 1, image: sourcedImage }, imageCapabilitiesVersion: item.imageCapabilitiesVersion });
                 continue;
             }
-            const protocol = inferredProtocol || existing.protocol;
+            const protocol = resolveTokenPlanMediaProtocol(channel.baseUrl, inferredCapability || existing.capability, item.id, inferredProtocol || existing.protocol) || inferredProtocol || existing.protocol;
             const capability = inferredCapability || existing.capability;
             const capabilityChanged = capability !== existing.capability;
             const keepUserCapability = !managed && hasUserModelCapability(existing) && !capabilityChanged;
@@ -214,7 +214,8 @@ export function mergeFetchedChannelModelProfiles(channel: ModelChannel, catalog:
         }
 
         const capability = inferredCapability || modelProtocolCapability(channel.interfaceType);
-        const protocol = inferredProtocol || protocolTemplateForNewCatalogModel(capability, channel.interfaceType);
+        const templateProtocol = inferredProtocol || protocolTemplateForNewCatalogModel(capability, channel.interfaceType);
+        const protocol = resolveTokenPlanMediaProtocol(channel.baseUrl, capability, item.id, templateProtocol) || templateProtocol;
         if (!protocol || !capability) continue;
         const sourcedVideo = capability === "video" ? catalogVideo : null;
         const capabilityConfig = sourcedImage ? { version: 1, image: sourcedImage } : sourcedVideo

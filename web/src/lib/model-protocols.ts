@@ -69,6 +69,51 @@ export function modelProtocolCapability(value: string | undefined, definitions: 
     if (definition) return definition.capability;
     return value ? BUILTIN_PROTOCOL_CAPABILITIES[value] : undefined;
 }
+
+const TOKEN_PLAN_HOST = "token-plan.cn-beijing.maas.aliyuncs.com";
+const TOKEN_PLAN_HOST_SUFFIX = ".maas.aliyuncs.com";
+const TOKEN_PLAN_MEDIA_PROTOCOLS: Partial<Record<ProtocolCapability, ModelProtocol>> = {
+    image: "dashscope-token-plan-image",
+    video: "dashscope-token-plan-video",
+    audio: "dashscope-token-plan-tts",
+};
+// Token Plan 网关只暴露原生媒体路径；这些通用协议在 Token Plan 渠道上一定打错端点。
+const TOKEN_PLAN_GENERIC_PROTOCOLS: Record<string, ModelProtocol[]> = {
+    image: ["", "openai-image", "openai", "images-generations"],
+    video: ["", "newapi", "newapi-channel-1", "newapi-channel-2", "openai-videos", "video-generations-json"],
+    audio: ["", "openai-audio", "async-audio"],
+};
+
+export function isDashscopeTokenPlanBaseUrl(baseUrl: string | undefined) {
+    if (!baseUrl) return false;
+    try {
+        const host = new URL(baseUrl.trim()).hostname.toLowerCase();
+        return host === TOKEN_PLAN_HOST || host.endsWith(TOKEN_PLAN_HOST_SUFFIX);
+    } catch {
+        return false;
+    }
+}
+
+function isTokenPlanAsrModel(model: string | undefined) {
+    const name = (model || "").toLowerCase();
+    return ["asr", "stt", "whisper", "transcrib", "speech-to-text"].some((token) => name.includes(token));
+}
+
+export function dashscopeTokenPlanProtocolFor(capability: ProtocolCapability | undefined, model?: string): ModelProtocol | undefined {
+    if (!capability || !TOKEN_PLAN_MEDIA_PROTOCOLS[capability]) return undefined;
+    if (capability === "audio" && isTokenPlanAsrModel(model)) return undefined;
+    return TOKEN_PLAN_MEDIA_PROTOCOLS[capability];
+}
+
+/** Token Plan 渠道的媒体模型若仍是通用协议（如存成 openai-image），返回应改用的原生协议。 */
+export function resolveTokenPlanMediaProtocol(baseUrl: string | undefined, capability: ProtocolCapability | undefined, model: string | undefined, currentProtocol: ModelProtocol | undefined): ModelProtocol | undefined {
+    if (!isDashscopeTokenPlanBaseUrl(baseUrl) || !capability) return undefined;
+    const target = dashscopeTokenPlanProtocolFor(capability, model);
+    if (!target) return undefined;
+    const current = (currentProtocol || "").toLowerCase();
+    if (current !== target && !(TOKEN_PLAN_GENERIC_PROTOCOLS[capability] || []).includes(current)) return undefined;
+    return target;
+}
 export function isVolcengineArkImageProtocol(protocol?: string) {
     return protocol === "volcengine-ark-image" || protocol === "volcengine-ark-agent-plan-image";
 }

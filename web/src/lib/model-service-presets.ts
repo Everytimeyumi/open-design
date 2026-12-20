@@ -1,7 +1,7 @@
 import type { AiConfig, ModelChannel, ModelCapability } from "@/stores/use-config-store";
 import { createModelChannel } from "@/stores/use-config-store";
 import { defaultModelCapabilityConfig, hasUserModelCapability, hasVersionedModelCapability } from "@/lib/model-capabilities";
-import { inferProtocolCapabilityFromModel, modelProtocolDefinition, modelProtocolDefinitionFor, type ModelProtocolDefinition } from "@/lib/model-protocols";
+import { inferProtocolCapabilityFromModel, modelProtocolDefinition, modelProtocolDefinitionFor, resolveTokenPlanMediaProtocol, type ModelProtocolDefinition } from "@/lib/model-protocols";
 import { cleanChannelBaseUrl, isRawChannelBaseUrl } from "@/lib/channel-url";
 import { catalogEndpointCapability, type ChannelModelCatalogItem } from "@/lib/channel-model-catalog";
 import { serviceCredentialGuide } from "@/lib/service-credentials";
@@ -163,6 +163,14 @@ export function serviceModelProfile(channel: ModelChannel, item: ChannelModelCat
         }
         const definition = modelProtocolDefinition(existing.protocol, protocols);
         const usable = definition && definition.enabled !== false ? definition : undefined;
+        const nextCapability = (item.modelType || existing.capability) as ModelCapability | undefined;
+        const tokenPlanProtocol = resolveTokenPlanMediaProtocol(channel.baseUrl, nextCapability, item.id, existing.protocol);
+        const tokenPlanDefinition = tokenPlanProtocol
+            ? protocols.find((p) => p.value === tokenPlanProtocol && p.capability === nextCapability && p.enabled !== false)
+            : undefined;
+        if (tokenPlanDefinition && tokenPlanProtocol !== existing.protocol) {
+            return { ...existing, displayName: item.displayName || existing.displayName, capability: nextCapability || existing.capability, protocol: tokenPlanDefinition.value, authType: tokenPlanDefinition.authType };
+        }
         const workflow = usable?.workflows?.find((w) => w.id === item.id && w.capability === "video");
         const projectedWorkflowConfig =
             workflow && !hasUserModelCapability(existing) && !hasVersionedModelCapability(existing, "video")
@@ -212,6 +220,8 @@ export function serviceModelProfile(channel: ModelChannel, item: ChannelModelCat
     // Model names identify a family, not a provider's wire protocol. Ask the
     // user to select its contract unless the catalog explicitly declares it.
     if (fullvideoFull && capability === "video" && !inherited) proposed = item.supportedEndpointTypes?.includes("full-video") ? "full-video" : undefined;
+    const tokenPlanProtocol = resolveTokenPlanMediaProtocol(channel.baseUrl, capability, item.id, proposed);
+    if (tokenPlanProtocol && protocols.some((p) => p.value === tokenPlanProtocol && p.capability === capability && p.enabled !== false)) proposed = tokenPlanProtocol;
     const definition = protocols.find((p) => p.value === proposed && p.capability === capability && p.enabled !== false);
     const protocol = definition?.value;
     return { ...existing, model: item.id, displayName: existing?.displayName || item.displayName, capability, protocol, authType: definition ? definition.authType : existing?.authType, capabilitySource: existing?.capability === capability ? existing.capabilitySource : undefined, capabilityConfig: existing?.capability === capability && existing.capabilityConfig ? existing.capabilityConfig : (capability === "image" || capability === "video") && protocol ? defaultModelCapabilityConfig(protocol, item.id, protocols) : undefined };

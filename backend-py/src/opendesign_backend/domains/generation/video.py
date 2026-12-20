@@ -64,7 +64,7 @@ async def run_token_plan_video_task(config, prompt, params=None, interval=3.0, m
     """
     from ..protocol import builtin as protocol_builtin
 
-    base_url = channel_url.clean_base(config.get("baseURL") or config.get("baseUrl") or "")
+    base_url = channel_url.token_plan_native_base(config.get("baseURL") or config.get("baseUrl") or "")
     api_key = config.get("apiKey") or ""
     if not base_url:
         raise internal_error("missing_base_url", "无法解析系统渠道配置")

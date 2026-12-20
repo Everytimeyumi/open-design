@@ -20,6 +20,7 @@ import { validateDesktopArgs } from "./command-guard.js";
 import { MAX_OWNED_ARTIFACT_BYTES, type DesktopStartupState } from "./contracts.js";
 import { isAllowedSkillMarketURL, parseSkillLink, skillLinkRoute } from "./skill-link.js";
 import { Sidecar } from "./sidecar.js";
+import { ShutdownCoordinator } from "./shutdown.js";
 import { acquireInstanceLock, claimInstanceLock, type InstanceLock } from "./single-instance.js";
 import { cleanupPreviousStorage, migrateWorkspace, type MigrationPorts } from "./storage-flow.js";
 import { StorageTasks } from "./storage-tasks.js";
@@ -39,8 +40,6 @@ if (helperArg.found) {
     app.exit(1);
   }
 }
-
-process.once("SIGTERM", () => app.quit());
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ALLOWED_ORIGINS = process.env.OPENDESIGN_ALLOWED_ORIGINS || "";
@@ -76,7 +75,22 @@ let mainWindow: BrowserWindow | null = null;
 let pendingSkillLink = "";
 let dataDir = "";
 let fallbackTemp = "";
-let closing = false;
+
+const shutdown = new ShutdownCoordinator(app, {
+  stopSidecar: async () => { await sidecar?.stop(); },
+  cancelStorage: () => { storage?.cancel(); },
+  releaseLock: () => { lock?.release(); },
+  log: (message) => {
+    if (process.env.OPENDESIGN_SIDECAR_DEBUG === "1") process.stderr.write(`[shell] ${message}\n`);
+  },
+});
+shutdown.install();
+for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
+  // 用 on 而非 once：清理期间重复信号不能触发 Electron 默认的立即终止。
+  process.on(signal, () => shutdown.handleSignal(signal));
+}
+// 最后一道同步兜底：任何未走清理流程的退出也不能把 sidecar 留成孤儿。
+process.on("exit", () => sidecar?.killNow());
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -166,11 +180,13 @@ function mimeOf(file: string): string {
 }
 
 async function ensureBootStarted(): Promise<void> {
+  if (shutdown.isClosing) return;
   if (boot.snapshot().state === "starting" || boot.snapshot().state === "ready") return;
   boot.begin(dataDir);
   try {
     boot.advance("listen");
     await sidecar!.ensure();
+    if (shutdown.isClosing) return;
     const runtime = sidecar!.state();
     // endpoint 为空说明就绪证明没拿到（子进程已按 Go 语义停掉）：绝不能以空 baseURL 进入 ready。
     if (!runtime.running || !runtime.endpoint) {
@@ -181,11 +197,13 @@ async function ensureBootStarted(): Promise<void> {
     }
     try { await sidecar!.bridge("ConfirmUpdateStartup", []); }
     catch (error) { process.stderr.write(`更新启动确认失败：${String(error)}\n`); }
+    if (shutdown.isClosing) return;
     const config = sidecar!.runtimeConfig();
     boot.ready(config.baseURL, config.launchToken, config.uiBootstrapToken, config.instanceNonce);
     clearStartupError();
     mainWindow?.loadURL(SHELL_URL);
   } catch (error) {
+    if (shutdown.isClosing) return;
     boot.fail("listen", error instanceof Error ? error.message : String(error));
     writeStartupError(boot.snapshot());
   }
@@ -245,11 +263,12 @@ function installWorkspace(next: string): void {
 /** 迁移时序在 storage-flow.ts（可脱离 Electron 单测），壳这里只提供真实端口。 */
 function migrationPorts(): MigrationPorts {
   return {
-    closing: () => closing,
+    closing: () => shutdown.isClosing,
     ready: () => boot.snapshot().state === "ready" && Boolean(sidecar?.state().running),
     dataDir: () => dataDir,
     stopRuntime: async () => { await sidecar?.stop(); },
     startRuntime: async (dir) => {
+      if (shutdown.isClosing) throw new Error("应用正在退出，无法切换工作区");
       const runtime = sidecar;
       if (!runtime) throw new Error("工作区运行时不存在，无法打开新目录");
       redirectTempDir(dir);
@@ -468,26 +487,10 @@ app.on("second-instance", (_event, argv) => {
   mainWindow?.focus();
 });
 
-app.on("before-quit", (event) => {
-  if (process.env.OPENDESIGN_SIDECAR_DEBUG === "1") process.stderr.write("[shell] before-quit\n");
-  if (closing) return;
-  event.preventDefault();
-  closing = true;
-  // 复制中途退出：打断短进程，它自己清私有 stage，原目录从头到尾没动过。
-  storage?.cancel();
-  void (async () => {
-    try {
-      await sidecar?.stop();
-      lock?.release();
-    } finally {
-      app.exit(0);
-    }
-  })();
-});
-
 app.whenReady().then(bootstrap).catch((error) => {
   process.stderr.write(String(error) + "\n");
-  app.exit(1);
+  // 启动失败也可能已拉起 sidecar：同样走清理再退出，绝不能让子进程残留。
+  void shutdown.shutdown(1, "bootstrap failed");
 });
 
 export { rewriteAlias };

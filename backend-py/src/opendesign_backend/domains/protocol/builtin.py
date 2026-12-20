@@ -5,6 +5,7 @@ RequestSpec/CreateResult/PollResult 用 dict，序列化时按各字段的可选
 """
 from urllib.parse import quote, quote_plus
 
+from .. import channel_url
 from .helpers import (
     ProtocolError, apply_seedance_body_fields, compact_map, copy_if, data_mime,
     data_payload, decode_object, default_int, default_value, first_string,
@@ -676,6 +677,72 @@ TOKEN_PLAN_TTS_PATH = "/api/v1/services/audio/tts/SpeechSynthesizer"
 TOKEN_PLAN_TASK_PATH = "/api/v1/tasks/"
 TOKEN_PLAN_DEFAULT_VOICE = "longanlingxin"
 
+TOKEN_PLAN_MEDIA_PROTOCOLS = {
+    "image": TOKEN_PLAN_IMAGE_PROTOCOL,
+    "video": TOKEN_PLAN_VIDEO_PROTOCOL,
+    "audio": TOKEN_PLAN_TTS_PROTOCOL,
+}
+# Token Plan 网关只暴露原生媒体路径，这些通用协议在 Token Plan 渠道上必然走错端点。
+_TOKEN_PLAN_GENERIC_PROTOCOLS = {
+    "image": ("", "openai-image", "openai", "images-generations"),
+    "video": ("", "newapi", "newapi-channel-1", "newapi-channel-2", "openai-videos",
+              "video-generations-json"),
+    "audio": ("", "openai-audio", "async-audio"),
+}
+_TOKEN_PLAN_ASR_TOKENS = ("asr", "stt", "whisper", "transcrib", "speech-to-text")
+
+TOKEN_PLAN_IMAGE_RATIO_SIZES = {
+    "1:1": "1024*1024",
+    "16:9": "1536*864",
+    "9:16": "864*1536",
+    "4:3": "1280*960",
+    "3:4": "960*1280",
+    "3:2": "1536*1024",
+    "2:3": "1024*1536",
+}
+
+
+def _looks_like_asr_model(model):
+    name = str(model or "").strip().lower()
+    return any(token in name for token in _TOKEN_PLAN_ASR_TOKENS)
+
+
+def token_plan_image_size(value):
+    """把界面传来的比例或尺寸规整成 Token Plan 图片接口要求的 <宽>*<高>。"""
+    text = str(value or "").strip().lower().replace("×", "x")
+    if text in ("", "auto"):
+        return ""
+    if text in TOKEN_PLAN_IMAGE_RATIO_SIZES:
+        return TOKEN_PLAN_IMAGE_RATIO_SIZES[text]
+    parts = [part.strip() for part in text.replace("x", "*").split("*")]
+    if len(parts) == 2 and all(part.isdigit() and int(part) > 0 for part in parts):
+        return f"{int(parts[0])}*{int(parts[1])}"
+    return ""
+
+
+def apply_token_plan_protocol(config, capability):
+    """Token Plan 渠道的媒体任务统一改走原生协议，已有配置无需手工重选。
+
+    用户在“第三方模型服务”里填 compatible-mode 地址时，模型档案会按能力默认成
+    openai-image 等协议，请求打到 /images/generations 被网关以 url error 拒绝。
+    仅在渠道确属 Token Plan 且当前协议是通用默认值/原生协议时改写。
+    """
+    target = TOKEN_PLAN_MEDIA_PROTOCOLS.get(capability or "")
+    if not target or not isinstance(config, dict):
+        return config
+    base = config.get("baseURL") or config.get("baseUrl") or ""
+    if not channel_url.is_token_plan_base(base):
+        return config
+    current = str(config.get("protocol") or config.get("interfaceType") or "").strip().lower()
+    if current != target and current not in _TOKEN_PLAN_GENERIC_PROTOCOLS.get(capability, ()):
+        return config
+    if capability == "audio" and _looks_like_asr_model(config.get("model")):
+        return config
+    normalized = dict(config)
+    normalized["protocol"] = target
+    normalized["interfaceType"] = target
+    return normalized
+
 
 def _token_plan_size(value, fallback):
     """Token Plan 只认 <宽>*<高>；上游把 1024x1024 判为非法。"""
@@ -740,7 +807,9 @@ def _dashscope_token_plan_image_adapter():
     def create(r):
         body = {"model": (r.get("model") or "").strip(),
                 "input": {"messages": [{"role": "user", "content": [{"text": (r.get("prompt") or "").strip()}]}]},
-                "parameters": {"n": 1, "size": _token_plan_size(r.get("size"), "1024*1024")}}
+                "parameters": {"n": 1}}
+        size = token_plan_image_size(r.get("size")) or "1024*1024"
+        body["parameters"]["size"] = size
         return json_spec("POST", TOKEN_PLAN_IMAGE_PATH, body)
 
     return {"info": info, "create": create, "parseCreate": parse_token_plan_image}

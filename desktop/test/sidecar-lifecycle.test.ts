@@ -91,9 +91,13 @@ describe.skipIf(!available)("真实 sidecar 生命周期", () => {
     // ensure 幂等：已运行不再拉起。
     expect(await sidecar.ensure()).toBe(false);
 
+    const sidecarPid = sidecar.pid();
+    expect(sidecarPid).toBeGreaterThan(0);
     await sidecar.stop();
     expect(sidecar.state().running).toBe(false);
     expect(sidecar.state().endpoint).toBe("");
+    // stop 必须等到进程真正退出（已回收，pid 不再可寻址）后才返回。
+    expect(() => process.kill(sidecarPid, 0)).toThrow();
     const reacquired = acquireInstanceLock(dataDir);
     reacquired.release();
     fs.rmSync(dataDir, { recursive: true, force: true });

@@ -52,7 +52,7 @@ fal 的模型 ID 本身带斜杠（如 `fal-ai/topaz/upscale/video`），宿主�
   "id": "fal-upscale",
   "name": "fal.ai 超分（Upscale）",
   "version": "1.0.0",
-  "author": "影策 / Open AI Canvas contributors",
+  "author": "openDesign Contributors",
   "license": "Apache-2.0",
   "description": "fal.ai 超分独立请求协议插件，支持图片与视频放大。",
   "documentation": "<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>",

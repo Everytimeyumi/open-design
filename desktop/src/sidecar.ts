@@ -40,6 +40,8 @@ export interface SidecarOptions {
   launchToken?: string;
   uiBootstrapToken?: string;
   readyTimeoutMs?: number;
+  stopGraceMs?: number;
+  killGraceMs?: number;
   baseEnv?: NodeJS.ProcessEnv;
   onBootProgress?: (progress: SidecarBootProgress) => void;
 }
@@ -76,6 +78,9 @@ export class Sidecar {
   private launchedAt = 0;
   private lastError = "";
   private stopping = false;
+  private stopRequested = false;
+  private stopPromise: Promise<void> | null = null;
+  private terminating: Promise<void> | null = null;
   private lastActivity = 0;
   private stdoutCarry = "";
 
@@ -97,6 +102,10 @@ export class Sidecar {
   async ensure(): Promise<boolean> {
     if (this.starting) {
       await this.starting;
+      return false;
+    }
+    if (this.stopPromise) {
+      await this.stopPromise.catch(() => {});
       return false;
     }
     if (this.state().running) return false;
@@ -123,6 +132,8 @@ export class Sidecar {
   }
 
   private async start(): Promise<void> {
+    this.stopRequested = false;
+    this.stopping = false;
     const run = this.startOwned();
     this.starting = run;
     try {
@@ -133,7 +144,6 @@ export class Sidecar {
   }
 
   private async startOwned(): Promise<void> {
-    this.stopping = false;
     this.lastError = "";
     this.endpoint = "";
     this.nonce = randomNonce();
@@ -142,6 +152,10 @@ export class Sidecar {
       listener.once("error", reject);
       listener.listen(0, "127.0.0.1", () => resolve());
     });
+    if (this.stopRequested) {
+      listener.close();
+      return;
+    }
     this.listener = listener;
     const address = listener.address();
     this.port = typeof address === "object" && address ? address.port : 0;
@@ -174,7 +188,9 @@ export class Sidecar {
     const stdio: Array<"pipe" | "ignore" | number> = ["pipe", "pipe", "pipe"];
     if (fd) stdio.push(fd);
     const child = spawn(this.options.command, this.options.args ?? [], {
-      env, stdio: stdio as never, detached: false, cwd: this.options.cwd,
+      env, stdio: stdio as never,
+      // POSIX 下独立进程组：超时 SIGKILL 时整组带走，避免 sidecar 衍生进程继续占用挂载卷。
+      detached: process.platform !== "win32", cwd: this.options.cwd,
     });
     this.child = child;
     this.launchedAt = Date.now();
@@ -186,12 +202,25 @@ export class Sidecar {
       this.listener = null;
     }
     debugLog(`spawned pid=${child.pid ?? 0} port=${this.port} fd=${childFd}`);
+    child.once("error", (error) => {
+      debugLog(`child error ${String(error)}`);
+      if (!this.stopping && !this.stopRequested) this.lastError = `sidecar 启动失败：${error.message}`;
+      if (this.child === child) {
+        this.endpoint = "";
+        this.child = null;
+        this.closeListener();
+      }
+    });
     child.once("exit", (code, signal) => {
       debugLog(`child exit code=${code} signal=${signal} stopping=${this.stopping} pid=${child.pid ?? 0}`);
-      if (!this.stopping) this.lastError = `sidecar exited code=${code} signal=${signal}`;
-      this.endpoint = "";
-      this.child = null;
-      this.closeListener();
+      if (!this.stopping && !this.stopRequested && this.child === child) {
+        this.lastError = `sidecar exited code=${code} signal=${signal}`;
+      }
+      if (this.child === child) {
+        this.endpoint = "";
+        this.child = null;
+        this.closeListener();
+      }
     });
     child.stderr?.on("data", (chunk: Buffer) => {
       this.lastError = chunk.toString("utf8").slice(-2000);
@@ -201,12 +230,14 @@ export class Sidecar {
 
     const ready = await this.waitReady();
     if (!ready) {
+      if (this.stopRequested) return;
       debugLog(`readiness failed pid=${child.pid ?? 0}; stopping child`);
       this.lastError = this.lastError || "sidecar 未在就绪超时内给出实例证明";
       // 等价 process.go:280-285 就绪失败即 stop：不能留下「活着但没有 endpoint」的子进程。
-      await this.stop();
+      await this.terminateChild();
       return;
     }
+    if (this.stopRequested) return;
     this.endpoint = `http://127.0.0.1:${this.port}`;
     debugLog(`ready pid=${child.pid ?? 0} port=${this.port}`);
   }
@@ -228,7 +259,7 @@ export class Sidecar {
     const idleMs = this.options.readyTimeoutMs ?? TIMING.sidecarReadyTimeoutMs;
     const hardDeadline = Date.now() + TIMING.sidecarReadyCapMs;
     while (Date.now() < hardDeadline) {
-      if (this.child === null) return false;
+      if (this.child === null || this.stopRequested) return false;
       const health = await this.probe();
       if (isReadyProof(health, this.nonce)) return true;
       if (Date.now() - this.lastActivity > idleMs) return false;
@@ -317,26 +348,107 @@ export class Sidecar {
     return idle < (this.options.readyTimeoutMs ?? TIMING.sidecarReadyTimeoutMs) ? "host_starting" : "host_unreachable";
   }
 
+  /**
+   * 停止 sidecar 并等待进程真正退出。可重复/并发调用（退出与迁移可能同时触发）；
+   * 启动尚未 spawn 完成时也会等待其收尾，绝不让 stop 返回后又有新子进程冒出来。
+   */
   async stop(): Promise<void> {
+    this.stopRequested = true;
     this.stopping = true;
-    const child = this.child;
     this.endpoint = "";
+    if (!this.stopPromise) {
+      const pendingStart = this.starting;
+      let tracked: Promise<void>;
+      tracked = this.performStop(pendingStart).finally(() => {
+        if (this.stopPromise === tracked) this.stopPromise = null;
+      });
+      this.stopPromise = tracked;
+    }
+    await this.stopPromise;
+  }
+
+  private async performStop(pendingStart: Promise<void> | null): Promise<void> {
+    await this.terminateChild();
+    if (pendingStart) await pendingStart.catch((error) => debugLog(`pending start failed during stop: ${String(error)}`));
+    // 兜底：极端时序下启动可能已在第一次 terminate 之后才完成 spawn。
+    if (this.child) await this.terminateChild();
+    this.closeListener();
+  }
+
+  /** 同步最后一击：仅用于 Node exit 兜底，不能等异步超时。 */
+  killNow(): void {
+    const child = this.child;
+    if (!child) return;
+    this.stopRequested = true;
+    this.stopping = true;
+    this.signalChild(child, "SIGKILL");
+    this.child = null;
+    this.endpoint = "";
+    this.closeListener();
+  }
+
+  private terminateChild(): Promise<void> {
+    if (this.terminating) return this.terminating;
+    const child = this.child;
     if (!child) {
       this.closeListener();
+      return Promise.resolve();
+    }
+    let tracked: Promise<void>;
+    tracked = this.killChild(child).finally(() => {
+      if (this.terminating === tracked) this.terminating = null;
+    });
+    this.terminating = tracked;
+    return tracked;
+  }
+
+  private async killChild(child: ChildProcess): Promise<void> {
+    this.stopping = true;
+    const stopGrace = this.options.stopGraceMs ?? TIMING.sidecarStopGraceMs;
+    const killGrace = this.options.killGraceMs ?? TIMING.sidecarKillGraceMs;
+    debugLog(`stop requested pid=${child.pid ?? 0}`);
+    try { child.stdin?.end(); } catch { /* 管道已关闭 */ }
+    if (await waitForExit(child, stopGrace)) {
+      this.finishStoppedChild(child);
       return;
     }
-    debugLog(`stop requested pid=${child.pid ?? 0}\n${new Error().stack ?? ""}`);
-    child.stdin?.end();
-    const exited = await waitForExit(child, TIMING.sidecarStopGraceMs);
-    if (!exited) {
-      child.kill("SIGTERM");
-      if (!(await waitForExit(child, TIMING.sidecarStopGraceMs))) {
-        child.kill("SIGKILL");
-        await waitForExit(child, TIMING.sidecarKillGraceMs);
+    this.signalChild(child, "SIGTERM");
+    if (await waitForExit(child, stopGrace)) {
+      this.finishStoppedChild(child);
+      return;
+    }
+    this.signalChild(child, "SIGKILL");
+    let exited = await waitForExit(child, killGrace);
+    for (let round = 0; !exited && round < 4; round += 1) {
+      debugLog(`child pid=${child.pid ?? 0} still alive after SIGKILL; retrying`);
+      this.signalChild(child, "SIGKILL");
+      exited = await waitForExit(child, killGrace);
+    }
+    if (!exited) debugLog(`child pid=${child.pid ?? 0} did not confirm exit after SIGKILL`);
+    this.finishStoppedChild(child);
+  }
+
+  private finishStoppedChild(child: ChildProcess): void {
+    if (this.child === child) {
+      this.child = null;
+      this.endpoint = "";
+    }
+    this.closeListener();
+  }
+
+  private signalChild(child: ChildProcess, signal: NodeJS.Signals): void {
+    if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return;
+    if (process.platform !== "win32") {
+      try {
+        // detached 子进程自成进程组；负 pid 一次带走 sidecar 及其衍生的子进程。
+        process.kill(-child.pid, signal);
+        return;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === "ESRCH") return;
       }
     }
-    this.child = null;
-    this.closeListener();
+    try { child.kill(signal); } catch { /* 已退出 */ }
   }
 
   private closeListener(): void {
@@ -345,18 +457,31 @@ export class Sidecar {
   }
 }
 
+function hasExited(child: ChildProcess): boolean {
+  return child.exitCode !== null || child.signalCode !== null || child.pid === undefined;
+}
+
 function waitForExit(child: ChildProcess, timeoutMs: number): Promise<boolean> {
-  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve(true);
+  if (hasExited(child)) return Promise.resolve(true);
   return new Promise((resolve) => {
-    const timer = setTimeout(() => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (exited: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (timer !== undefined) clearTimeout(timer);
       child.removeListener("exit", onExit);
-      resolve(false);
-    }, timeoutMs);
-    const onExit = () => {
-      clearTimeout(timer);
-      resolve(true);
+      child.removeListener("close", onClose);
+      child.removeListener("error", onError);
+      resolve(exited);
     };
+    const onExit = () => finish(true);
+    const onClose = () => finish(true);
+    const onError = () => finish(true);
+    timer = setTimeout(() => finish(false), timeoutMs);
     child.once("exit", onExit);
+    child.once("close", onClose);
+    child.once("error", onError);
   });
 }
 

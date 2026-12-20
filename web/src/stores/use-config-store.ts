@@ -7,7 +7,7 @@ import { nanoid } from "nanoid";
 import { scopedLocalStorage } from "@/lib/user-scope";
 import { openDesignVideoContract, isManagedOpenDesignChannel } from "@/lib/opendesign-video-contracts";
 import { openDesignImageContract } from "@/lib/opendesign-image-contracts";
-import { defaultProtocolForCapability, defaultProtocolForModel, inferProtocolCapabilityFromModel, modelProtocolCapability, normalizeModelProtocol, usesOpenAICompatibleProtocolDefault, type ModelProtocol } from "@/lib/model-protocols";
+import { defaultProtocolForCapability, defaultProtocolForModel, inferProtocolCapabilityFromModel, modelProtocolCapability, normalizeModelProtocol, resolveTokenPlanMediaProtocol, usesOpenAICompatibleProtocolDefault, type ModelProtocol } from "@/lib/model-protocols";
 import { normalizeVideoBoolean, normalizeVideoDuration, normalizeVideoResolution } from "@/lib/video-generation-options";
 import { defaultModelCapabilityConfig, upgradeGPTImageCapability, type ModelCapabilityConfig } from "@/lib/model-capabilities";
 import { useUserStore } from "@/stores/use-user-store";
@@ -494,9 +494,21 @@ function reconcileChannelModelProfiles(channel: ModelChannel): ModelChannel {
     if (!channel.modelProfiles?.length) return channel;
     let changed = false;
     const modelProfiles = channel.modelProfiles.map((raw) => {
-        const profile = (upgradeBuiltinModelProfile(raw) as typeof raw) || raw, capability = modelProtocolCapability(profile.protocol);
+        const upgraded = (upgradeBuiltinModelProfile(raw) as typeof raw) || raw;
+        let profile = upgraded;
+        const capability = modelProtocolCapability(profile.protocol) || profile.capability;
         if (profile !== raw) changed = true;
-        return !capability || capability === profile.capability ? profile : ((changed = true), { ...profile, capability });
+        const tokenPlan = capability ? resolveTokenPlanMediaProtocol(channel.baseUrl, capability, profile.model, profile.protocol) : undefined;
+        if (tokenPlan && tokenPlan !== profile.protocol) {
+            profile = { ...profile, protocol: tokenPlan, capability };
+            changed = true;
+        }
+        // Enforce capability ↔ protocol consistency for every channel. openDesign media
+        // profiles are already repaired from the shared contracts above; for other
+        // channels the request protocol is what the user configured, so the
+        // capability follows it instead of inventing a different wire protocol.
+        const resolvedCapability = modelProtocolCapability(profile.protocol);
+        return !resolvedCapability || resolvedCapability === profile.capability ? profile : ((changed = true), { ...profile, capability: resolvedCapability });
     });
     return changed ? { ...channel, modelProfiles } : channel;
 }
@@ -778,7 +790,8 @@ export function resolveModelRequestConfig(config: AiConfig, value: string) {
     const modelProfile = channel.modelProfiles?.find((item) => item.model === model);
     const modelProtocol = normalizeModelProtocol(modelProfile?.protocol);
     const capability = modelProfile?.capability || inferProtocolCapabilityFromModel(model);
-    const interfaceType = modelProtocol
+    const interfaceType = resolveTokenPlanMediaProtocol(channel.baseUrl, capability, model, modelProtocol)
+        || modelProtocol
         || normalizeModelProtocol(channel.interfaceType)
         || (capability === "video" || channel.scope === "system" || !usesOpenAICompatibleProtocolDefault(channel.apiFormat)
             ? undefined
