@@ -5,11 +5,14 @@
  * 同时拉起 backend-py（FastAPI，默认 127.0.0.1:8080）与 web（Vite，默认 3000），
  * 并自动注入浏览器直连本机后端所需的环境变量：
  *   - OPENDESIGN_UI_BOOTSTRAP=1：允许本机同源页面签发内置助手 UI 会话（否则对话会报 403）；
- *   - OPENDESIGN_ALLOWED_ORIGINS：允许 Vite 开发页面的 Origin 访问后端（代理会改写 Host）。
+ *   - OPENDESIGN_ALLOWED_ORIGINS：允许 Vite 开发页面的 Origin 访问后端（代理会改写 Host）；
+ *   - VITE_OWNER_TOKEN：读取后端数据目录的 agent_owner_token，由 Vite 代理注入
+ *     X-Opendesign-Owner，否则 /api/ops 会以 403 拒绝画布保存与生成结果回写。
  * 任一子进程退出时一并停掉另一个；Ctrl+C 会停止全部服务。
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -49,6 +52,43 @@ function normalizeBackendUrl(addr) {
     if (trimmed.startsWith(":")) return `http://127.0.0.1${trimmed}`;
     if (/^https?:\/\//.test(trimmed)) return trimmed;
     return `http://${trimmed}`;
+}
+
+/** 与 backend-py storagelocation 保持一致：显式环境变量 → 默认根目录 → storage-location.json 指针。 */
+function resolveDataDir() {
+    const explicit = (process.env.CANVAS_BACKEND_DATA_DIR || process.env.OPENDESIGN_DATA_DIR || process.env.CANVAS_DESKTOP_DATA_DIR || "").trim();
+    if (explicit) return explicit;
+    let root;
+    if (process.platform === "darwin") root = path.join(os.homedir(), "Library", "Application Support", "openDesign");
+    else if (process.platform === "win32") root = path.join(process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), "openDesign");
+    else root = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "openDesign");
+    const pointer = path.join(root, "storage-location.json");
+    if (existsSync(pointer)) {
+        try {
+            const parsed = JSON.parse(readFileSync(pointer, "utf8"));
+            if (parsed && typeof parsed.dataDir === "string" && path.isAbsolute(parsed.dataDir) && existsSync(parsed.dataDir)) return parsed.dataDir;
+        } catch { /* 指针损坏时退回默认根目录 */ }
+    }
+    return root;
+}
+
+/** 读取后端数据目录里的 owner 令牌；不存在时用后端自己的 ensure_owner_token 生成，保证与后端一致。 */
+function resolveOwnerToken(dataDir) {
+    const fromEnv = (process.env.VITE_OWNER_TOKEN || "").trim();
+    if (fromEnv) return fromEnv;
+    const tokenPath = path.join(dataDir, "agent_owner_token");
+    const readToken = () => {
+        try { return readFileSync(tokenPath, "utf8").trim(); } catch { return ""; }
+    };
+    let token = readToken();
+    if (token) return token;
+    const created = spawnSync("uv", [
+        "run", "python", "-c",
+        "import sys; from opendesign_backend.runtime import credentials; print(credentials.ensure_owner_token(sys.argv[1]))",
+        dataDir,
+    ], { cwd: BACKEND_DIR, encoding: "utf8" });
+    if (created.status === 0) token = (created.stdout || "").trim();
+    return token || readToken();
 }
 
 function killTree(child, signal = "SIGTERM") {
@@ -91,6 +131,7 @@ if (!backendInstalled()) {
 
 const backendAddr = (process.env.CANVAS_BACKEND_ADDR || "127.0.0.1:8080").trim();
 const backendBase = normalizeBackendUrl(backendAddr);
+const dataDir = resolveDataDir();
 const allowedOrigins = [...new Set([
     ...DEFAULT_ALLOWED_ORIGINS,
     ...(process.env.OPENDESIGN_ALLOWED_ORIGINS || "").split(",").map((item) => item.trim()).filter(Boolean),
@@ -103,6 +144,7 @@ const backendEnv = {
     OPENDESIGN_ALLOWED_ORIGINS: allowedOrigins.join(","),
     CANVAS_PROFILE: process.env.CANVAS_PROFILE || "server",
     CANVAS_BACKEND_ADDR: backendAddr,
+    CANVAS_BACKEND_DATA_DIR: dataDir,
 };
 const webEnv = {
     ...process.env,
@@ -146,6 +188,10 @@ backend.on("exit", (code) => {
 await waitForBackend(backend, `${backendBase}/api/health/ready`, 60_000);
 if (shuttingDown) process.exit();
 
+const ownerToken = resolveOwnerToken(dataDir);
+if (!ownerToken) fail(`无法读取或生成 owner 令牌：${path.join(dataDir, "agent_owner_token")}。画布保存与生成会因 403 失败。`);
+webEnv.VITE_OWNER_TOKEN = ownerToken;
+
 process.stdout.write("==> 启动 Web 前端开发服务器\n");
 web = spawn(BUN, ["run", "dev"], {
     cwd: WEB_DIR,
@@ -167,6 +213,7 @@ process.stdout.write([
     `  后端接口: ${backendBase}`,
     `  OPENDESIGN_UI_BOOTSTRAP=${uiBootstrap}`,
     `  OPENDESIGN_ALLOWED_ORIGINS=${allowedOrigins.join(",")}`,
+    `  VITE_OWNER_TOKEN=已从 ${path.join(dataDir, "agent_owner_token")} 读取并注入 /api/ops 代理`,
     "  按 Ctrl+C 停止全部服务。",
     "============================================================",
     "",

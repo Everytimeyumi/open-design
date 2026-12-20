@@ -544,7 +544,7 @@ export function CanvasAssistantSidebar(props: Props) {
                 canvasId={assistant.canvasId}
                 sessionId={assistant.sessionId}
                 agentId={assistant.agentId}
-                onSettled={() => void assistant.reloadHistory()}
+                onSettled={(end) => void assistant.applyStreamSettlement(end)}
                 pending={assistant.pendingQuestion}
             />
 
@@ -597,7 +597,7 @@ export function CanvasAssistantSidebar(props: Props) {
                         sessionId={assistant.sessionId}
                         agentId={assistant.agentId}
                         pending={assistant.pendingConfirm}
-                        onSettled={() => void assistant.reloadHistory()}
+                        onSettled={(end) => void assistant.applyStreamSettlement(end)}
                     />
                     {planPromptVisible && assistant.plan ? (
                         <CanvasAssistantPlanConfirm

@@ -37,6 +37,9 @@ import {
     type AgentHostStatus,
     type AssistantTurn,
     type AssistantGenerationProposal,
+    type AssistantDelegation,
+    type AssistantReasoningSegment,
+    type AgentTurnEnd,
 } from "@/services/api/agent-assistant";
 import { listAssistantAgents, type AssistantAgent } from "@/services/api/assistant-agents";
 import { assistantChangedNodeIds, assistantHistoryCanvasRefreshes, assistantLifecycleText } from "./canvas-assistant-copy";
@@ -161,6 +164,55 @@ export function resolveCanvasRightPanel(assistantOpen: boolean, versionsOpen: bo
 export function clampAssistantWidth(width: number) {
     if (!Number.isFinite(width)) return ASSISTANT_DEFAULT_WIDTH;
     return Math.min(ASSISTANT_MAX_WIDTH, Math.max(ASSISTANT_MIN_WIDTH, Math.round(width)));
+}
+
+type SettledTurnInput = {
+    canvasId: string;
+    userText: string;
+    selectedNodeIds: string[];
+    attachments: AssistantAttachment[];
+    skills: AssistantSkillSelection[];
+    planMode?: boolean;
+    agentId?: string | null;
+    delegations: AssistantDelegation[];
+    reasoning: AssistantReasoningSegment[];
+    supplements: CanvasRun["supplements"];
+};
+
+/** 流内 turn_end 是回合终态：发送、回答与确认三条流共用同一套投影，界面不必等历史重读才有结果。 */
+function settledTurnFromStream(end: AgentTurnEnd, input: SettledTurnInput): AssistantTurn {
+    const accepted = input.supplements.filter((item) => item.status === "accepted");
+    return {
+        turnId: end.turnId || `${input.canvasId}:${Date.now()}`,
+        continuationId: end.continuationId,
+        permissionMode: assistantPermissionMode(end.permissionMode),
+        planMode: end.planMode ?? input.planMode ?? undefined,
+        agentId: end.agentId ?? input.agentId ?? undefined,
+        agentName: end.agentName,
+        agentKind: end.agentKind,
+        delegations: (end.delegations ?? input.delegations).map((item) => (item.status === "running" ? { ...item, status: "cancelled" as const } : item)),
+        userText: input.userText,
+        selectedNodeIds: input.selectedNodeIds,
+        reply: typeof end.reply === "string" ? end.reply : "",
+        toolCalls: end.toolCalls || [],
+        // 宿主终态是权威值（含空数组）：照它替换，清掉流里可能已经过期的旧内容。
+        // 只有字段确实缺失（旧记录、旧宿主）才退回流里已收到的片段，且这一轮已结束，不再有「正在思考」。
+        reasoning: end.reasoning === undefined ? input.reasoning.map((segment) => ({ ...segment, status: "done" as const })) : end.reasoning,
+        change: end.change ?? null,
+        proposals: end.proposals || [],
+        scriptProposals: end.scriptProposals || [],
+        proposalsInvalidated: end.proposalsInvalidated,
+        outputs: end.outputs || [],
+        plan: end.plan ?? null,
+        error: end.error ? agentAssistantFailureText(end.errorReason ?? undefined, "这一轮没有全部完成，请核对已经落地的改动。") : null,
+        errorReason: end.errorReason,
+        cancelled: Boolean(end.cancelled),
+        supplements: end.supplements || accepted.map((item) => item.text),
+        attachments: end.attachments || input.attachments,
+        skills: end.skills || input.skills,
+        supplementInputs: end.supplementInputs || accepted.map((item) => ({ message: item.text, attachments: item.attachments, skills: item.skills })),
+        createdAt: new Date().toISOString(),
+    };
 }
 
 type Options = {
@@ -638,38 +690,19 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
                 },
                 onTurnEnd: (end) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
-                    const turnId = end.turnId || `${targetCanvas}:${Date.now()}`;
-                    const turn: AssistantTurn = {
-                        turnId,
-                        continuationId: end.continuationId,
-                        permissionMode: assistantPermissionMode(end.permissionMode),
-                        planMode: end.planMode ?? run.lastSent?.planMode ?? undefined,
-                        agentId: end.agentId ?? run.pendingAgentId ?? undefined,
-                        agentName: end.agentName,
-                        agentKind: end.agentKind,
-                        delegations: (end.delegations ?? run.delegations).map((item) => item.status === "running" ? { ...item, status: "cancelled" as const } : item),
+                    const turn = settledTurnFromStream(end, {
+                        canvasId: targetCanvas,
                         userText: message,
                         selectedNodeIds: selectedSnapshot,
-                        reply: typeof end.reply === "string" ? end.reply : "",
-                        toolCalls: end.toolCalls || [],
-                        // 宿主终态是权威值（含空数组）：照它替换，清掉流里可能已经过期的旧内容。
-                        // 只有字段确实缺失（旧记录、旧宿主）才退回流里已收到的片段，且这一轮已结束，不再有「正在思考」。
-                        reasoning: end.reasoning === undefined ? run.reasoning.map(segment => ({ ...segment, status: "done" as const })) : end.reasoning,
-                        change: end.change ?? null,
-                        proposals: end.proposals || [],
-                        scriptProposals: end.scriptProposals || [],
-                        proposalsInvalidated: end.proposalsInvalidated,
-                        outputs: end.outputs || [],
-                        plan: end.plan ?? null,
-                        error: end.error ? agentAssistantFailureText(end.errorReason ?? undefined, "这一轮没有全部完成，请核对已经落地的改动。") : null,
-                        errorReason: end.errorReason,
-                        cancelled: Boolean(end.cancelled),
-                        supplements: end.supplements || run.supplements.filter(item => item.status === "accepted").map(item => item.text),
-                        attachments: end.attachments || attachments,
-                        skills: end.skills || skills,
-                        supplementInputs: end.supplementInputs || run.supplements.filter(item => item.status === "accepted").map(item => ({ message: item.text, attachments: item.attachments, skills: item.skills })),
-                        createdAt: new Date().toISOString(),
-                    };
+                        attachments,
+                        skills,
+                        planMode: run.lastSent?.planMode ?? undefined,
+                        agentId: run.pendingAgentId,
+                        delegations: run.delegations,
+                        reasoning: run.reasoning,
+                        supplements: run.supplements,
+                    });
+                    const turnId = turn.turnId;
                     run.turns = [...run.turns, turn];
                     // 实时回合的待确认提案进入审批队列：弹窗只在这里自动出现。
                     enqueueApprovals(turnId, end.proposals || [], end.scriptProposals || []);
@@ -809,6 +842,49 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
         run.reasoningOpen = { ...run.reasoningOpen, [key]: nextOpen };
         rerenderIfActive(activeCanvasRef.current);
     }, [rerenderIfActive, runFor]);
+
+    /**
+     * 回答/确认流结算后的状态对齐：先用流内终态落定回合与停泊状态，再重读历史做权威校验。
+     * 历史读取失败时，旧问询/确认也不能继续假装停泊，否则输入区会永久被拦、卡片却已消失。
+     */
+    const applyStreamSettlement = useCallback(async (end?: AgentTurnEnd | null) => {
+        const originNamespace = namespaceRef.current;
+        const targetCanvas = activeCanvasRef.current;
+        const run = runFor(targetCanvas);
+        if (end && isLiveRun(originNamespace, targetCanvas, run)) {
+            const turn = settledTurnFromStream(end, {
+                canvasId: targetCanvas,
+                userText: "",
+                selectedNodeIds: [],
+                attachments: [],
+                skills: [],
+                agentId: run.pendingAgentId,
+                delegations: run.delegations,
+                reasoning: run.reasoning,
+                supplements: run.supplements,
+            });
+            if (!run.turns.some((item) => item.turnId === turn.turnId)) run.turns = [...run.turns, turn];
+            if (run.reasoningOpen[ASSISTANT_LIVE_TURN_KEY]) run.reasoningOpen[turn.turnId] = true;
+            delete run.reasoningOpen[ASSISTANT_LIVE_TURN_KEY];
+            recordDiagnosticEvent({ category: "task", level: turn.error ? "warning" : "info", code: "assistant_turn_settled", reason: turn.errorReason || undefined, message: "助手执行回执已记录", canvasId: targetCanvas, assistantSessionId: end.sessionId || run.sessionId || undefined, assistantTurnId: turn.turnId });
+            emitPluginEvent("assistant.turnCompleted", { canvasId: targetCanvas ?? undefined, sessionId: end.sessionId || run.sessionId || undefined, turnId: turn.turnId, status: turn.cancelled ? "cancelled" : turn.error ? "failed" : "completed" });
+            if (end.sessionId && end.sessionId !== run.sessionId) run.sessionId = end.sessionId;
+            run.pendingQuestion = end.pendingQuestion ?? null;
+            if (end.pendingQuestion) emitAssistantQuestion(targetCanvas, end.pendingQuestion);
+            run.pendingConfirm = end.pendingConfirm ?? null;
+            if (end.pendingConfirm) emitAssistantConfirm(targetCanvas, end.pendingConfirm);
+            run.backgroundActive = false;
+            run.recovery = null;
+            if (!run.controller) run.streaming = false;
+            run.historyError = null;
+            clearRunPendingDraft(run);
+            if (turn.change?.canvasChanges?.length) {
+                for (const changed of turn.change.canvasChanges) onCanvasChangedRef.current?.(changed.canvasId, assistantChangedNodeIds(changed));
+            } else onCanvasChangedRef.current?.(targetCanvas, assistantChangedNodeIds(turn.change));
+            rerenderIfActive(targetCanvas);
+        }
+        await loadHistory(targetCanvas);
+    }, [isLiveRun, loadHistory, rerenderIfActive, runFor]);
 
     const startNewSession = useCallback(async () => {
         const originNamespace = namespaceRef.current;
@@ -1053,6 +1129,7 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
         historyError: (status === null || status.reason === "host_starting" || isAssistantProviderUnreadyReason(status.reason)) && run.historyHostUnavailable && !run.turns.length && !run.pendingUserText && !run.pendingAttachments.length && !run.streamed && !run.reasoning.length ? null : run.historyError,
         sessionBusy: run.sessionBusy,
         reloadHistory: () => loadHistory(canvasId),
+        applyStreamSettlement,
         pendingUserText: run.pendingUserText,
         pendingContinuationId: run.pendingContinuationId,
         pendingSelectedNodeIds: run.pendingSelectedNodeIds,

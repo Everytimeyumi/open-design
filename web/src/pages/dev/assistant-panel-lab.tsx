@@ -89,6 +89,7 @@ function stubController(open: boolean, setOpen: (next: boolean) => void, width: 
         historyError: null,
         sessionBusy: false,
         reloadHistory: async () => true,
+        applyStreamSettlement: async () => {},
         pendingUserText: null,
         pendingContinuationId: null,
         pendingSelectedNodeIds: [],

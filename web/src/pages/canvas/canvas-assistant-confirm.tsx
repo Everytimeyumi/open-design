@@ -1,7 +1,7 @@
 import { App, Button } from "antd";
 import { useEffect, useRef, useState } from "react";
 
-import { streamAgentConfirm, type AssistantConfirmRequest } from "@/services/api/agent-assistant";
+import { streamAgentConfirm, type AgentTurnEnd, type AssistantConfirmRequest } from "@/services/api/agent-assistant";
 import { emitAssistantQuestion } from "./canvas-assistant-question";
 
 /**
@@ -37,7 +37,8 @@ type Props = {
     canvasId: string;
     sessionId: string | null;
     agentId?: string;
-    onSettled?: () => void;
+    /** 流结算后回调：附带流内终态（未收到 turn_end 时为 null），供宿主立即对齐停泊状态。 */
+    onSettled?: (end?: AgentTurnEnd | null) => void;
     /** 会话里仍停泊的写操作确认（刷新或切回会话后恢复）；变回空即表示已结算。 */
     pending?: AssistantConfirmRequest | null;
 };
@@ -74,6 +75,7 @@ export function CanvasAssistantConfirmDialog({ canvasId, sessionId, agentId, onS
         const current = request;
         if (!current || !sessionId) return;
         setSubmitting(true);
+        let settled: AgentTurnEnd | null = null;
         try {
             await streamAgentConfirm(
                 canvasId,
@@ -82,16 +84,17 @@ export function CanvasAssistantConfirmDialog({ canvasId, sessionId, agentId, onS
                 {
                     onRequireConfirm: (incoming) => setRequest(incoming),
                     onQuestion: (incoming) => emitAssistantQuestion(canvasId, incoming),
+                    onTurnEnd: (end) => { settled = end; },
                 },
                 { agentId },
             );
             message.success(confirmed ? "已允许，助手继续执行" : "已拒绝，助手会换一种做法");
             setRequest((value) => (value === current ? null : value));
-            onSettled?.();
         } catch (error) {
             message.error(error instanceof Error ? error.message : "确认没有送达");
         } finally {
             setSubmitting(false);
+            onSettled?.(settled);
         }
     };
 

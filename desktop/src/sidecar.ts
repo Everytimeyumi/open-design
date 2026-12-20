@@ -178,6 +178,13 @@ export class Sidecar {
     });
     this.child = child;
     this.launchedAt = Date.now();
+    if (fd) {
+      // 监听 fd 已通过 stdio[3] 复制给子进程；父进程这份必须立刻关掉。
+      // 否则 Node 的 libuv 会和子进程同时 accept()：被父进程接走的 HTTP 连接没有
+      // 任何代码去读，调用方只能一直等到超时（项目列表读取失败、保存卡在「本地保存中」）。
+      listener.close();
+      this.listener = null;
+    }
     debugLog(`spawned pid=${child.pid ?? 0} port=${this.port} fd=${childFd}`);
     child.once("exit", (code, signal) => {
       debugLog(`child exit code=${code} signal=${signal} stopping=${this.stopping} pid=${child.pid ?? 0}`);
