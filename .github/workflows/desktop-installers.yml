@@ -1,8 +1,8 @@
 name: Desktop Installers
 
 on:
-  push:
-    tags: ["v*"]
+  # 打 v* 标签时的发布由 release-desktop.yml 统一构建并发布到 GitHub Release；
+  # 本工作流只保留手动触发的 Linux 单独构建入口。
   workflow_dispatch:
 
 permissions:
