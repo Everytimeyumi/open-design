@@ -35,7 +35,15 @@ trap 'rm -rf "$STAGE"' EXIT
 
 if [[ "$TARGET" == "$HOST_TARGET" ]]; then
   uv python install --install-dir "$STAGE/python" "$TARGET_PYTHON"
-  PYTHON_ROOT="$(find "$STAGE/python" -mindepth 1 -maxdepth 1 -type d | head -1)"
+  if [[ "$TARGET" == windows-* ]]; then
+    PYTHON_BIN="$(find "$STAGE/python" -type f -name python.exe | head -1)"
+    [[ -n "$PYTHON_BIN" ]] || { echo "uv Python install did not provide python.exe" >&2; exit 1; }
+    PYTHON_ROOT="$(dirname "$PYTHON_BIN")"
+  else
+    PYTHON_BIN="$(find "$STAGE/python" -type f \( -path '*/bin/python3' -o -path '*/bin/python3.*' -o -path '*/bin/python' \) | head -1)"
+    [[ -n "$PYTHON_BIN" ]] || { echo "uv Python install did not provide a Python interpreter" >&2; exit 1; }
+    PYTHON_ROOT="$(dirname "$(dirname "$PYTHON_BIN")")"
+  fi
 else
   # uv python install only resolves the host platform. Cross-building Windows uses the
   # same python-build-standalone archive uv would select on a native Windows runner.

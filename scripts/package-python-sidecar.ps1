@@ -67,8 +67,10 @@ New-Item -ItemType Directory -Path $Stage -Force | Out-Null
 try {
     $PythonInstallDir = Join-Path $Stage "python"
     Invoke-Checked "uv" @("python", "install", "--install-dir", $PythonInstallDir, $TargetPython)
-    $PythonRoot = Get-ChildItem -Path $PythonInstallDir -Directory | Select-Object -First 1
-    if (-not $PythonRoot) { throw "uv Python install directory is empty" }
+    # uv 安装目录下同时存在真实版本目录、版本跳转链接与 .temp/.lock 等条目，直接定位 python.exe 所在的真实安装根目录。
+    $PythonBin = Get-ChildItem -Path $PythonInstallDir -Recurse -Filter "python.exe" -File -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $PythonBin) { throw "uv Python install did not provide python.exe" }
+    $PythonRoot = $PythonBin.Directory
 
     $Requirements = Join-Path $Stage "requirements.txt"
     Invoke-Checked "uv" @("export", "--project", $PyDir, "--locked", "--no-dev", "--no-emit-project", "--format", "requirements-txt", "--output-file", $Requirements)
@@ -80,9 +82,6 @@ try {
     Invoke-Checked "uv" @("build", "--wheel", "--out-dir", $WheelsDir, $PyDir)
     $Wheel = Get-ChildItem -Path $WheelsDir -Filter "*.whl" -File | Select-Object -First 1
     if (-not $Wheel) { throw "uv build did not produce a wheel" }
-
-    $PythonBin = Get-ChildItem -Path $PythonRoot.FullName -Recurse -Filter "python.exe" -File | Select-Object -First 1
-    if (-not $PythonBin) { throw "uv did not provide a runnable target interpreter" }
 
     Invoke-Checked "uv" @("pip", "install", "--python-platform", $TargetTriple, "--python-version", $TargetPython, "--target", $SitePackages, "--no-deps", $Wheel.FullName)
 
