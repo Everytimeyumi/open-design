@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ..kernel.timestamps import ZERO_TIME, base36, format_ts, parse_ts
 
-ASSETS = json.loads((Path(__file__).parent / "assets" / "appearance_catalog.json").read_text())
+ASSETS = json.loads((Path(__file__).parent / "assets" / "appearance_catalog.json").read_text(encoding="utf-8"))
 CONST = ASSETS["constants"]
 SLOTS = [CONST["assetLogo"], CONST["assetDarkLogo"], CONST["assetVideo"], CONST["assetPoster"]]
 SLOT_FIELD = {

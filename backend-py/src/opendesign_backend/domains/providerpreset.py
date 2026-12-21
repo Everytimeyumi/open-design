@@ -8,8 +8,8 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 _DATA = Path(__file__).parent / "contracts"
-VIDEO_CONTRACTS = json.loads((_DATA / "video_contracts.json").read_text())
-IMAGE_CONTRACTS = json.loads((_DATA / "image_contracts.json").read_text())
+VIDEO_CONTRACTS = json.loads((_DATA / "video_contracts.json").read_text(encoding="utf-8"))
+IMAGE_CONTRACTS = json.loads((_DATA / "image_contracts.json").read_text(encoding="utf-8"))
 
 
 def seedream_family(model: str) -> str:

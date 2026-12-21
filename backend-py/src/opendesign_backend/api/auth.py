@@ -8,7 +8,7 @@ from ..runtime import instance_nonce
 from ..runtime.credentials import ClientRegistry, owner_token_matches
 
 BUSINESS_CATALOG = json.loads(
-    (Path(__file__).parent / "business_catalog.json").read_text()
+    (Path(__file__).parent / "business_catalog.json").read_text(encoding="utf-8")
 )
 
 

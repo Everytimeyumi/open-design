@@ -194,7 +194,7 @@ def parse_market_int(raw, default):
 
 
 def _builtin_default_added_ids():
-    return json.loads((ASSETS / "builtin_default_added.json").read_text())
+    return json.loads((ASSETS / "builtin_default_added.json").read_text(encoding="utf-8"))
 
 
 def _builtin_releases(conn, data_dir):
@@ -529,7 +529,7 @@ def _skills_sh_bytes(url, accept, limit):
 
 
 def _snapshot_entries():
-    raw = json.loads((ASSETS / "market_skills.json").read_text())
+    raw = json.loads((ASSETS / "market_skills.json").read_text(encoding="utf-8"))
     return [e for e in raw
             if PUBLIC_REPO.match(e.get("source", "")) and (e.get("skillId") or "").strip()]
 
@@ -598,7 +598,7 @@ def _popular_public_skills(data_dir):
             if cache_file is not None:
                 try:
                     cache_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                    cache_file.write_text(json.dumps(entries, ensure_ascii=False))
+                    cache_file.write_text(json.dumps(entries, ensure_ascii=False), encoding="utf-8")
                     cache_file.chmod(0o600)
                 except OSError:
                     pass
@@ -606,7 +606,7 @@ def _popular_public_skills(data_dir):
         entries = []
         if cache_file is not None:
             try:
-                entries = json.loads(cache_file.read_text())
+                entries = json.loads(cache_file.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 entries = []
         if not entries:
@@ -622,7 +622,7 @@ def _cached_about(data_dir):
             cache_file = Path(data_dir) / "skill-market" / "skills-sh-about.json" if data_dir else None
             if cache_file is not None:
                 try:
-                    _about_cache["m"] = json.loads(cache_file.read_text())
+                    _about_cache["m"] = json.loads(cache_file.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
                     pass
         return dict(_about_cache["m"])
@@ -790,7 +790,7 @@ def market_public_about(data_dir, ids):
         if changed and cache_file is not None:
             try:
                 cache_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                cache_file.write_text(json.dumps(_about_cache["m"], ensure_ascii=False))
+                cache_file.write_text(json.dumps(_about_cache["m"], ensure_ascii=False), encoding="utf-8")
                 cache_file.chmod(0o600)
             except OSError:
                 pass

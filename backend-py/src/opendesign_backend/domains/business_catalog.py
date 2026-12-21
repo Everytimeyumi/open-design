@@ -11,9 +11,9 @@ from pathlib import Path
 import yaml
 
 _API = Path(__file__).resolve().parent.parent / "api"
-_ROUTES = json.loads((_API / "business_catalog.json").read_text())
-_BODY_SCHEMAS = json.loads((Path(__file__).resolve().parent / "business_body_schemas.json").read_text())
-_OPENAPI = yaml.safe_load((_API / "openapi.yaml").read_text())
+_ROUTES = json.loads((_API / "business_catalog.json").read_text(encoding="utf-8"))
+_BODY_SCHEMAS = json.loads((Path(__file__).resolve().parent / "business_body_schemas.json").read_text(encoding="utf-8"))
+_OPENAPI = yaml.safe_load((_API / "openapi.yaml").read_text(encoding="utf-8"))
 
 _ALLOWED_PREFIXES = (
     "/assets", "/asset-folders", "/resources", "/canvas-projects", "/canvas-folders",

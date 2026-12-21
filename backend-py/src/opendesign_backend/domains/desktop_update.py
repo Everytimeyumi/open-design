@@ -572,7 +572,7 @@ class UpdateEngine:
     def _load(self):
         saved = None
         try:
-            value = json.loads(self.state_path.read_text())
+            value = json.loads(self.state_path.read_text(encoding="utf-8"))
             if isinstance(value, dict):
                 saved = value
         except (OSError, ValueError):

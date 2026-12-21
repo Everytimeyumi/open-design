@@ -35,7 +35,7 @@ _SELECT = "SELECT skills." + ", skills.".join(SKILL_COLUMNS) + " FROM skills"
 
 _POSITIVE_INT = re.compile(r"^[+-]?\d+$")
 DEFAULT_ADDED_SKILL_IDS = json.loads(
-    (Path(__file__).parent / "assets" / "builtin_default_added.json").read_text()
+    (Path(__file__).parent / "assets" / "builtin_default_added.json").read_text(encoding="utf-8")
 )
 
 
@@ -75,7 +75,7 @@ def ensure_default_added_builtin_skills(conn):
 
 
 BUILTIN_SKILL_SEED = json.loads(
-    (Path(__file__).parent / "assets" / "builtin_skills.json").read_text()
+    (Path(__file__).parent / "assets" / "builtin_skills.json").read_text(encoding="utf-8")
 )
 SKILL_STATUS_ENABLED = 1
 SKILL_SOURCE_USER = 1

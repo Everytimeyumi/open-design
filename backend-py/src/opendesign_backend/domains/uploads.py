@@ -205,7 +205,7 @@ def _set_extension_type(extension, mime_type):
 
 def _load_mime_file(filename):
     try:
-        lines = Path(filename).read_text(errors="replace").splitlines()
+        lines = Path(filename).read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return
     for line in lines:
@@ -220,7 +220,7 @@ def _load_mime_file(filename):
 
 def _load_mime_globs(filename):
     try:
-        lines = Path(filename).read_text(errors="replace").splitlines()
+        lines = Path(filename).read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return False
     for line in lines:
@@ -1374,7 +1374,7 @@ class UploadService:
             if not os.path.isdir(directory) or name in self._sessions:
                 continue
             try:
-                payload = Path(directory, "meta.json").read_text()
+                payload = Path(directory, "meta.json").read_text(encoding="utf-8")
                 meta = json.loads(payload)
             except (OSError, json.JSONDecodeError):
                 continue

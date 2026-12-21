@@ -35,7 +35,7 @@ def _atomic_write(path: Path, raw: bytes) -> None:
 def ensure_owner_token(data_dir: str) -> str:
     path = owner_token_path(data_dir)
     try:
-        token = path.read_text().strip()
+        token = path.read_text(encoding="utf-8").strip()
         if token:
             return token
     except FileNotFoundError:
@@ -73,7 +73,7 @@ def host_token_matches(data_dir: str, presented: str) -> bool:
         if not (data_dir or "").strip():
             return False
         try:
-            expected = host_token_path(data_dir).read_text().strip()
+            expected = host_token_path(data_dir).read_text(encoding="utf-8").strip()
         except OSError:
             return False
     if not expected or len(expected) != len(presented):
@@ -105,7 +105,7 @@ class ClientRegistry:
 
     def _load(self):
         try:
-            return json.loads(self.path.read_text())
+            return json.loads(self.path.read_text(encoding="utf-8"))
         except (FileNotFoundError, json.JSONDecodeError):
             return []
 

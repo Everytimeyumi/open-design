@@ -46,7 +46,7 @@ def operation_summary(operation):
 
 
 def _load_bundled_manifest(pkg_root):
-    pkg = json.loads((pkg_root / "package.json").read_text())
+    pkg = json.loads((pkg_root / "package.json").read_text(encoding="utf-8"))
     opendesign = pkg.get("opendesign") or {}
     if not isinstance(opendesign, dict):
         opendesign = {}

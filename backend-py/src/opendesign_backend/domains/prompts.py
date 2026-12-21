@@ -9,7 +9,7 @@ from ..kernel.errors import AppError
 from ..kernel.timestamps import format_ts, parse_ts
 from ..runtime.dbutil import _db_now
 
-DEFINITIONS = json.loads((Path(__file__).parent / "assets" / "prompt_definitions.json").read_text())
+DEFINITIONS = json.loads((Path(__file__).parent / "assets" / "prompt_definitions.json").read_text(encoding="utf-8"))
 
 TEMPLATE_COLUMNS = ["id", "operation", "name", "version", "content", "output_type",
                     "enabled", "created_by", "created_at", "updated_at"]

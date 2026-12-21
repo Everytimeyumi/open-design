@@ -167,7 +167,7 @@ def verify_open(conn):
 
 def create_fresh(conn, ddl_path: Path):
     """新库：套用 v29 终态 DDL 资产并登记完整账本（迁移名规范一致，时间用 UTC）。"""
-    conn.executescript(ddl_path.read_text())
+    conn.executescript(ddl_path.read_text(encoding="utf-8"))
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f") + "000Z"
     for version, name in CANONICAL_MIGRATIONS:
         conn.execute(
@@ -201,7 +201,7 @@ def apply_agent_schema(conn, ddl_path: Path):
     （test_db_contract）与存量库开库缺口判定（verify_open）双双变红。
     DDL 全为 IF NOT EXISTS，开库幂等应用。
     """
-    conn.executescript((Path(ddl_path).parent / AGENT_DDL_NAME).read_text())
+    conn.executescript((Path(ddl_path).parent / AGENT_DDL_NAME).read_text(encoding="utf-8"))
     columns = {row[1] for row in conn.execute("PRAGMA table_info(assistant_continuations)")}
     additions = {
         "lease_owner": "text",

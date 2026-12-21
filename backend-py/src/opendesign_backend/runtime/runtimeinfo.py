@@ -35,7 +35,7 @@ def write(data_dir: str, base_url: str, pipe_path: str, version: str) -> None:
     os.chmod(target.parent, 0o700)
     fd, tmp = tempfile.mkstemp(prefix=".runtime-", dir=target.parent)
     try:
-        with os.fdopen(fd, "w") as fh:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
             os.chmod(tmp, 0o600)
             fh.write(encoded)
         os.replace(tmp, target)
@@ -45,7 +45,7 @@ def write(data_dir: str, base_url: str, pipe_path: str, version: str) -> None:
 
 
 def load(data_dir: str) -> dict:
-    return json.loads(path(data_dir).read_text())
+    return json.loads(path(data_dir).read_text(encoding="utf-8"))
 
 
 def remove(data_dir: str) -> None:

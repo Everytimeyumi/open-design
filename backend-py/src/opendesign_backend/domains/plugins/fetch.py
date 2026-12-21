@@ -69,7 +69,7 @@ def npm_package_fetcher(command=None):
             tail = "\n".join((result.stdout + result.stderr).strip().splitlines()[-6:])
             raise AppError(502, f'下载插件 "{spec}" 失败：{tail}', reason="plugin_download_failed")
         try:
-            installed = json.loads((Path(prefix_dir) / "package.json").read_text())
+            installed = json.loads((Path(prefix_dir) / "package.json").read_text(encoding="utf-8"))
             deps = installed.get("dependencies") or {}
             if len(deps) == 1:
                 name = next(iter(deps))
