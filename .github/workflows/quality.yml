@@ -85,3 +85,8 @@ jobs:
         run: bash scripts/audit-public-docs.sh .
       - name: Run script unit tests
         run: node --test scripts/audit-secrets.test.mjs scripts/audit-brand.test.mjs scripts/configure-ubuntu-apt.test.mjs scripts/structure-budget.test.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run checksum script unit tests
+        run: python3 -m unittest discover -s scripts -p 'test_generate_checksums.py'
