@@ -65,8 +65,7 @@ jobs:
         working-directory: desktop
         run: bun install --frozen-lockfile
       - name: Build Windows installer
-        working-directory: desktop
-        run: bun run build && bunx electron-builder --win --x64 --publish never
+        run: bun scripts/package-desktop.mjs --installer
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:

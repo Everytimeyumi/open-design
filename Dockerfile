@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 # 构建 Vite 前端产物。
-FROM oven/bun:1.3.13 AS web-build
+FROM oven/bun:1.4.4 AS web-build
 
 WORKDIR /app/web
 COPY web/package.json web/bun.lock ./
@@ -17,7 +17,10 @@ COPY backend-py/src/opendesign_backend/domains/contracts/image_contracts.json /a
 COPY backend-py/src/opendesign_backend/domains/contracts/video_contracts.json /app/backend-py/src/opendesign_backend/domains/contracts/video_contracts.json
 # The plugin center renders the developer guide straight from the docs site page.
 COPY docs/content/docs/plugins/plugin-development.mdx /app/docs/content/docs/plugins/plugin-development.mdx
+COPY scripts/distribution-notices.mjs /app/scripts/distribution-notices.mjs
+COPY licenses /app/licenses
 COPY plugin-packages/opendesign-plugin-ll2/client /app/plugin-packages/opendesign-plugin-ll2/client
+COPY plugin-packages/opendesign-plugin-modelscope/client /app/plugin-packages/opendesign-plugin-modelscope/client
 COPY web ./
 ARG BUILD_VERSION
 ENV CANVAS_BUILD_VERSION=${BUILD_VERSION}

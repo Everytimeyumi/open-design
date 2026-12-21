@@ -6,7 +6,17 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PY_DIR="$ROOT_DIR/backend-py"
 OUT_DIR="${1:-$ROOT_DIR/build/python-runtime}"
 TARGET_PYTHON="${PYTHON_VERSION:-3.12}"
-TARGET="${OPENDESIGN_DIST_PLATFORM:-$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m)}"
+HOST_OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
+HOST_ARCH="$(uname -m)"
+case "$HOST_ARCH" in
+  x86_64|amd64) HOST_ARCH="amd64" ;;
+  arm64|aarch64) HOST_ARCH="arm64" ;;
+esac
+case "$HOST_OS" in
+  mingw*|msys*|cygwin*) HOST_OS="windows" ;;
+esac
+HOST_TARGET="$HOST_OS-$HOST_ARCH"
+TARGET="${OPENDESIGN_DIST_PLATFORM:-$HOST_TARGET}"
 case "$TARGET" in
   darwin-arm64|darwin-amd64|linux-amd64|windows-amd64) ;;
   *) echo "Unsupported Python sidecar target: $TARGET" >&2; exit 2 ;;
@@ -23,7 +33,6 @@ mkdir -p "$(dirname "$OUT_DIR")"
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/opendesign-python-runtime.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
 
-HOST_TARGET="$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m)"
 if [[ "$TARGET" == "$HOST_TARGET" ]]; then
   uv python install --install-dir "$STAGE/python" "$TARGET_PYTHON"
   PYTHON_ROOT="$(find "$STAGE/python" -mindepth 1 -maxdepth 1 -type d | head -1)"
