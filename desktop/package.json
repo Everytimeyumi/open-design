@@ -4,6 +4,11 @@
   "private": true,
   "description": "openDesign 桌面壳（Electron + Python sidecar）",
   "license": "Apache-2.0",
+  "author": {
+    "name": "openDesign Contributors",
+    "email": "Everytimeyumi@users.noreply.github.com"
+  },
+  "homepage": "https://github.com/Everytimeyumi/open-design",
   "main": "dist/main.js",
   "type": "module",
   "scripts": {

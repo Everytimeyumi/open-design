@@ -53,9 +53,12 @@ function runChecked(command, args, cwd, extraEnv = {}) {
     if (result.status !== 0) fail(`${path.basename(command)} 执行失败（退出码 ${result.status}），工作目录：${cwd}`);
 }
 
-function requireCommand(command, hint) {
-    const probe = spawnSync(command, ["--version"], { encoding: "utf8" });
-    if (probe.error || probe.status !== 0) fail(`未找到 ${command}。${hint}`);
+function requireCommand(command, hint, probeArgs = ["--version"]) {
+    const probe = spawnSync(command, probeArgs, { encoding: "utf8" });
+    if (probe.error || probe.status !== 0) {
+        const detail = (probe.error?.message || probe.stderr || probe.stdout || "").trim().split("\n")[0];
+        fail(`未找到 ${command}${detail ? `（${detail}）` : ""}。${hint}`);
+    }
 }
 
 function nativeTarget() {
@@ -130,7 +133,7 @@ if (!SUPPORTED_TARGETS.has(target)) {
 
 // ---- 工具与依赖检查 ----
 requireCommand("uv", "请先安装 uv：https://docs.astral.sh/uv/");
-if (IS_WIN) requireCommand("powershell", "Windows 需要 PowerShell 来运行 scripts/package-python-sidecar.ps1。");
+if (IS_WIN) requireCommand("powershell", "Windows 需要 PowerShell 来运行 scripts/package-python-sidecar.ps1。", ["-NoProfile", "-NonInteractive", "-Command", "exit 0"]);
 else requireCommand("bash", "需要 bash 来运行 scripts/package-python-sidecar.sh。");
 
 if (!existsSync(path.join(WEB_DIR, "node_modules"))) {
