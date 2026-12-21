@@ -85,8 +85,17 @@ else
 fi
 [[ -n "$PYTHON_BIN" ]] || { echo "uv did not provide a runnable target interpreter" >&2; exit 1; }
 uv pip install --python-platform "$TARGET_TRIPLE" --python-version "$TARGET_PYTHON" --target "$STAGE/site-packages" --no-deps "$STAGE"/wheels/*.whl
+# sidecar 通过 PYTHONPATH 加载 site-packages，Python 不会处理其中的 .pth；
+# 用 sitecustomize 补一次 site.addsitedir，让 pywin32 等依赖注册额外路径与 DLL 目录。
+cat > "$STAGE/site-packages/sitecustomize.py" <<'SITECUSTOMIZE'
+"""Portable sidecar runtime: apply .pth files in this site-packages directory."""
+import os
+import site
+
+site.addsitedir(os.path.dirname(os.path.abspath(__file__)))
+SITECUSTOMIZE
 if [[ "$TARGET" == "$HOST_TARGET" ]]; then
-  PYTHONDONTWRITEBYTECODE=1 "$PYTHON_BIN" -c 'import sys; sys.path.insert(0, sys.argv[1]); import agentscope, fastapi, opendesign_backend; print("sidecar imports ok")' "$STAGE/site-packages"
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$STAGE/site-packages${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BIN" -c 'import agentscope, fastapi, opendesign_backend; print("sidecar imports ok")'
 else
   # Target binaries cannot execute on this host; verify the wheel layout instead.
   for module in opendesign_backend agentscope fastapi pydantic pydantic_core httpx uvicorn cryptography structlog; do

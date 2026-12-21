@@ -85,8 +85,22 @@ try {
 
     Invoke-Checked "uv" @("pip", "install", "--python-platform", $TargetTriple, "--python-version", $TargetPython, "--target", $SitePackages, "--no-deps", $Wheel.FullName)
 
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    # sidecar 通过 PYTHONPATH 加载 site-packages，Python 不会处理其中的 .pth；
+    # 用 sitecustomize 补一次 site.addsitedir，让 pywin32 等依赖注册额外路径与 DLL 目录。
+    $siteCustomize = @'
+"""Portable sidecar runtime: apply .pth files in this site-packages directory."""
+import os
+import site
+
+site.addsitedir(os.path.dirname(os.path.abspath(__file__)))
+'@
+    $siteCustomize = $siteCustomize -replace "`r`n", "`n"
+    [System.IO.File]::WriteAllText((Join-Path $SitePackages "sitecustomize.py"), $siteCustomize, $utf8NoBom)
+
     $env:PYTHONDONTWRITEBYTECODE = "1"
-    Invoke-Checked $PythonBin.FullName @("-c", "import sys; sys.path.insert(0, sys.argv[1]); import agentscope, fastapi, opendesign_backend; print('sidecar imports ok')", $SitePackages)
+    $env:PYTHONPATH = $SitePackages
+    Invoke-Checked $PythonBin.FullName @("-c", "import agentscope, fastapi, opendesign_backend; print('sidecar imports ok')")
 
     Remove-Bytecode $SitePackages
 
@@ -112,8 +126,6 @@ try {
     Copy-Item -Path $PluginPackages -Destination (Join-Path $OutDir "plugin-packages") -Recurse -Force
 
     Remove-Bytecode $OutDir
-
-    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
     $bashLauncher = @'
 #!/usr/bin/env bash
