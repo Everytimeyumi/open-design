@@ -19,6 +19,7 @@ import { BootState, notReadyEnvelope, UNTRUSTED_ORIGIN_BODY } from "./boot-state
 import { validateDesktopArgs } from "./command-guard.js";
 import { MAX_OWNED_ARTIFACT_BYTES, type DesktopStartupState } from "./contracts.js";
 import { isAllowedSkillMarketURL, parseSkillLink, skillLinkRoute } from "./skill-link.js";
+import { isAllowedModelScopeURL } from "./modelscope-link.js";
 import { Sidecar } from "./sidecar.js";
 import { ShutdownCoordinator } from "./shutdown.js";
 import { acquireInstanceLock, claimInstanceLock, type InstanceLock } from "./single-instance.js";
@@ -302,6 +303,12 @@ function registerBridge(): void {
       case "OpenSkillMarketURL": {
         const url = String(args[0] ?? "");
         if (!isAllowedSkillMarketURL(url)) throw new Error("只能打开 openDesign 技能页面");
+        await shell.openExternal(url);
+        return;
+      }
+      case "OpenModelScopeURL": {
+        const url = String(args[0] ?? "");
+        if (!isAllowedModelScopeURL(url)) throw new Error("只能打开魔搭官方页面");
         await shell.openExternal(url);
         return;
       }

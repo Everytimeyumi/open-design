@@ -16,6 +16,7 @@ function invoke<T>(method: string, ...args: unknown[]): Promise<T> {
 const binding: DesktopAppBinding = {
   ConsumeSkillLink: () => invoke<string>("ConsumeSkillLink"),
   OpenSkillMarketURL: (url) => invoke<void>("OpenSkillMarketURL", url),
+  OpenModelScopeURL: (url) => invoke<void>("OpenModelScopeURL", url),
   DepthComponentStatus: (refresh) => invoke("DepthComponentStatus", refresh),
   DownloadDepthComponents: () => invoke("DownloadDepthComponents"),
   PauseDepthComponentDownload: () => invoke("PauseDepthComponentDownload"),

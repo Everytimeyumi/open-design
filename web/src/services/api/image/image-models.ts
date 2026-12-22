@@ -71,6 +71,15 @@ export async function fetchImageModels(config: Pick<AiConfig, "baseUrl" | "apiKe
 
 export type ChannelModelFetchResult = { models: string[]; catalog: ChannelModelCatalogItem[] };
 
+/** 校验 ModelScope 访问令牌并读取账号信息（由后端固定请求 users/me）。 */
+export async function verifyModelscopeAccount(token: string, signal?: AbortSignal): Promise<{ username: string; avatarUrl: string }> {
+    const result = await http.post<{ username?: unknown; avatarUrl?: unknown }>("/ai/modelscope/verify", { token }, { timeout: 20_000, signal });
+    const username = typeof result.username === "string" ? result.username.trim() : "";
+    if (!username) throw new Error("魔搭返回的账号信息不完整");
+    const avatar = result.avatarUrl;
+    return { username, avatarUrl: typeof avatar === "string" && avatar.startsWith("https://") ? avatar : "" };
+}
+
 export async function fetchChannelModels(channel: ModelChannel, viaBackend = false, signal?: AbortSignal): Promise<ChannelModelFetchResult> {
     if (!viaBackend) {
         if (channel.apiFormat !== "gemini") {

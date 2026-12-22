@@ -200,3 +200,30 @@ def test_fetch_http_error_mapping(status, reason):
 def test_fetch_ssrf_rejects_address():
     _raises(lambda: asyncio.run(cc.fetch_channel_model_catalog_bytes("ftp://example.com", "openai", "tok", [])),
             "catalog_address_invalid", 400)
+
+
+def test_binding_errors_are_distinguished_for_catalog():
+    aliyun = cc._http_catalog_error(
+        401, b'{"error":{"message":"Please bind your Alibaba Cloud account before use."}}')
+    assert aliyun.reason == "catalog_alibaba_cloud_unbound" and "阿里云" in aliyun.message
+    email = cc._http_catalog_error(
+        403, b'{"error":{"message":"For account security, please complete your profile via email verification."}}')
+    assert email.reason == "catalog_email_unverified" and "邮箱" in email.message
+    generic = cc._http_catalog_error(401, b'{"error":{"message":"invalid api key"}}')
+    assert generic.reason == "catalog_auth_failed"
+
+
+def test_fetch_maps_binding_error_reason():
+    server, base = _serve((401, b'{"error":{"message":"Please bind your Alibaba Cloud account before use."}}'))
+    try:
+        err = _raises(lambda: asyncio.run(cc.fetch_channel_model_catalog_bytes(base, "openai", "tok", [])),
+                      "catalog_alibaba_cloud_unbound", 502)
+        assert "阿里云" in err.message
+    finally:
+        server.shutdown()
+    server, base = _serve((403, b'{"error":{"message":"please complete your profile via email verification"}}'))
+    try:
+        _raises(lambda: asyncio.run(cc.fetch_channel_model_catalog_bytes(base, "openai", "tok", [])),
+                "catalog_email_unverified", 502)
+    finally:
+        server.shutdown()

@@ -19,6 +19,7 @@ from ..domains import modelconfig as modelconfig_domain
 from ..domains import modelconfig_external
 from ..domains import modelcatalog as modelcatalog_domain
 from ..domains import channel_catalog as channel_catalog_domain
+from ..domains import modelscope_account as modelscope_account_domain
 from ..domains import outbound as outbound_domain
 from ..domains.plugins import catalog as plugins_catalog_domain
 from ..domains.plugins import runtime as plugins_runtime_domain
@@ -739,6 +740,25 @@ def create_app(cfg: Config, data_dir: str) -> FastAPI:
                 base_url, api_format, api_key, normalized)
             models = channel_catalog_domain.load_channel_model_catalog(data, api_format)
             return ok({"models": models})
+        except AppError as e:
+            return error_response(e)
+        except Exception:
+            return fail(500, uploads_domain.INTERNAL_MSG, reason="internal")
+
+    @app.post("/api/ai/modelscope/verify")
+    async def ai_modelscope_verify(request: Request):
+        try:
+            user_id = resources_domain.require_user(conn)
+            uploads.check_rate("modelscope-verify:" + user_id, 20)
+            try:
+                payload = json.loads(await request.body())
+            except Exception:
+                raise AppError(400, "访问令牌参数格式错误", reason="invalid_argument")
+            if not isinstance(payload, dict):
+                raise AppError(400, "访问令牌参数格式错误", reason="invalid_argument")
+            token = modelscope_account_domain.normalize_token(payload.get("token"))
+            account = await modelscope_account_domain.verify_modelscope_token(token)
+            return ok({"username": account["username"], "avatarUrl": account["avatarUrl"]})
         except AppError as e:
             return error_response(e)
         except Exception:

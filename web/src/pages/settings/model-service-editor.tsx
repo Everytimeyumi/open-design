@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Checkbox, Form, Input, Segmented, Select, Spin } from "antd";
+import { Alert, Button, Checkbox, Form, Input, Segmented, Select, Spin, type InputRef } from "antd";
 import { ArrowLeft, Check, ChevronDown, KeyRound, Pencil, Search, Settings2, ShieldCheck, Trash2 } from "lucide-react";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { ModelLogo } from "@/components/model-logo";
 import { ChannelHeadersEditor, validateChannelHeaders } from "@/components/channel-headers-editor";
-import { fetchChannelModels, type ChannelModelFetchResult } from "@/services/api/image/image-models";
+import { fetchChannelModels, verifyModelscopeAccount, type ChannelModelFetchResult } from "@/services/api/image/image-models";
 import { fetchPluginProviderCatalog } from "@/services/api/plugin-catalog";
 import { mergeFetchedChannelModelProfiles, type ChannelModelCatalogItem } from "@/lib/channel-model-catalog";
 import { normalizeChannelBaseUrl } from "@/lib/channel-url";
+import { openModelscopeLink } from "@/lib/modelscope-open";
+import { initialModelscopePhase, maskModelscopeToken, modelScopeBindingGuide, modelScopeVerifyFailurePhase, modelscopeNameSuggestion, type ModelScopeBindingGuide, type ModelScopeConnectPhase } from "@/lib/modelscope-connect";
+import { ModelScopeConnectCard } from "./modelscope-connect-card";
 import { builtinProtocolsAvailable } from "@/lib/builtin-service-presets";
 import { CAPABILITY_LABELS, MODEL_SERVICE_PRESETS, createPluginServiceChannel, createServicePresetChannel, createVendorPresetChannel, isBuiltinPresetService, isTopazUpscaleChannel, pluginServices, presetCatalogFor, presetModelCount, builtinPresetDescription, builtinPresetIntro, serviceConnectionError, serviceModelProfile, servicePresetFor, vendorPresetFor, vendorPresets, type ModelServicePresetId, type VendorPreset } from "@/lib/model-service-presets";
 import { capabilityForAssignedProtocol, hasUserModelCapability } from "@/lib/model-capabilities";
@@ -20,6 +23,18 @@ import { ChannelRequestAddressBlocks } from "./channel-request-addresses";
 import { currentModelConnectionReceipt, useModelConnectionTests } from "@/stores/use-model-connection-tests";
 import "./model-service-editor.css";
 import { getTransportFailureKind } from "@/services/api/request";
+
+function errorReasonOf(failure: unknown): string | undefined {
+    return failure && typeof failure === "object" && typeof (failure as { reason?: unknown }).reason === "string"
+        ? (failure as { reason: string }).reason
+        : undefined;
+}
+
+function errorStatusOf(failure: unknown): number | undefined {
+    return failure && typeof failure === "object" && typeof (failure as { status?: unknown }).status === "number"
+        ? (failure as { status: number }).status
+        : undefined;
+}
 
 export function removeManualModelEntry(channel: ModelChannel, catalog: ChannelModelCatalogItem[], id: string) {
     return {
@@ -75,10 +90,10 @@ export function updateManualModelEntry(options: {
     };
 }
 
-export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: ModelChannel; onClose: () => void; onSave: (channel: ModelChannel) => Promise<void> }) {
+export function ModelServiceEditor({ initial, onClose, onSave, initialStep, focusTokenNonce }: { initial?: ModelChannel; onClose: () => void; onSave: (channel: ModelChannel) => Promise<void>; initialStep?: 0 | 1; focusTokenNonce?: number }) {
     const [draft, setDraft] = useState<ModelChannel>(() => initial ? structuredClone(initial) : { ...createModelChannel(), name: "", baseUrl: "" });
     const [presetId, setPresetId] = useState<ModelServicePresetId>(() => initial ? servicePresetFor(initial) : "compatible");
-    const [step, setStep] = useState(initial ? 1 : 0);
+    const [step, setStep] = useState(initial ? (initialStep ?? 1) : 0);
     const [advanced, setAdvanced] = useState(false);
     const [moreVendors, setMoreVendors] = useState(false);
     const [catalog, setCatalog] = useState<ChannelModelCatalogItem[]>(() => {
@@ -109,11 +124,31 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
     const [editingManualId, setEditingManualId] = useState<string | null>(null);
     const [editingCapabilities, setEditingCapabilities] = useState(false);
     const [focusModel, setFocusModel] = useState<{ model: string; token: number } | null>(null);
+    // ModelScope 账号直连（F-04-10）：连接卡状态、令牌输入（验证成功才写入 draft.apiKey）与绑定指引。
+    const [connectPhase, setConnectPhase] = useState<ModelScopeConnectPhase>(() => (initial ? initialModelscopePhase(initial) : "disconnected"));
+    const [tokenInput, setTokenInput] = useState("");
+    const [bindingGuide, setBindingGuide] = useState<ModelScopeBindingGuide | null>(null);
+    const [liveMessage, setLiveMessage] = useState("");
+    const tokenInputRef = useRef<InputRef | null>(null);
+    const nameTouched = useRef(false);
+    const verifyAbort = useRef<AbortController | null>(null);
     const alive = useRef(true);
     const receipts = useModelConnectionTests((state) => state.receipts);
     // 凭证字段名跟着模型实际使用的协议走：AK/SK 签名和 Agent Plan 专属 Key
     // 都不能沿用「API Key」这一个名字。
     const credential = serviceCredentialGuide(draft, protocols);
+    const pluginServiceList = pluginServices(protocols);
+    const pluginService = pluginServiceList.find((item) => item.value === draft.interfaceType);
+    const isModelScopeEntry = presetId === "modelscope" && !pluginService;
+
+    useEffect(() => {
+        if (!focusTokenNonce) return;
+        setConnectPhase("disconnected");
+        setTokenInput("");
+        setBindingGuide(null);
+        const frame = requestAnimationFrame(() => tokenInputRef.current?.focus());
+        return () => cancelAnimationFrame(frame);
+    }, [focusTokenNonce]);
 
     useEffect(() => {
         alive.current = true;
@@ -161,6 +196,10 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
         setAdvanced(false);
         setError("");
         setNotice("");
+        setConnectPhase("disconnected");
+        setTokenInput("");
+        setBindingGuide(null);
+        nameTouched.current = false;
     };
     const choosePreset = (id: ModelServicePresetId) => startService(id, createServicePresetChannel(id, draft.id, protocols));
     const choosePluginService = (service: ModelProtocolDefinition) => startService("compatible", createPluginServiceChannel(service, draft.id));
@@ -170,17 +209,17 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
         if (problem) setError(problem);
         return !problem;
     };
-    const applyCatalog = (result: ChannelModelFetchResult) => {
+    const applyCatalog = (result: ChannelModelFetchResult, channel: ModelChannel = draft) => {
         const byId = new Map(catalog.map((item) => [item.id, item]));
         for (const item of result.catalog) byId.set(item.id, item);
         for (const id of result.models) if (!byId.has(id)) byId.set(id, { id });
         const fetchedIds = new Set([...result.models, ...result.catalog.map((item) => item.id)]);
         setSourceCatalogIds((current) => new Set([...current, ...fetchedIds]));
         const next = [...byId.values()];
-        const profiles = next.map((item) => serviceModelProfile(draft, item, protocols));
+        const profiles = next.map((item) => serviceModelProfile(channel, item, protocols));
         // Catalog refresh enriches new entries; explicitly configured profiles win.
-        const enriched = mergeFetchedChannelModelProfiles({ ...draft, modelProfiles: [] }, result.catalog);
-        const existingByModel = new Map((draft.modelProfiles ?? []).map((item) => [item.model, item]));
+        const enriched = mergeFetchedChannelModelProfiles({ ...channel, modelProfiles: [] }, result.catalog);
+        const existingByModel = new Map((channel.modelProfiles ?? []).map((item) => [item.model, item]));
         setDraft((current) => ({ ...current, modelProfiles: profiles.map((profile) => {
             if (protocols.some((item) => item.value === profile.protocol && item.module)) return profile;
             const previous = existingByModel.get(profile.model);
@@ -194,27 +233,93 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
         setNotice(result.models.length ? `已读取 ${result.models.length} 个模型，勾选你要使用的模型；列表里没有的模型可以在下面直接填 ID 添加。` : "服务没有返回模型，在下面填写模型 ID 再点「添加」。");
         setStep(1);
     };
-    const fetchModels = async () => {
-        if (isTopazUpscaleChannel(draft)) return;
-        if (!validateConnection()) return;
+    const fetchModels = async (override?: ModelChannel) => {
+        const channel = override ?? draft;
+        if (isTopazUpscaleChannel(channel)) return;
+        if (!validateConnection(true, channel)) return;
         catalogRequest.current?.abort();
         const request = new AbortController();
         catalogRequest.current = request;
         setBusy(true);
         setError("");
         setNotice("");
+        setBindingGuide(null);
         try {
-            const result = await fetchChannelModels(draft, true, request.signal);
-            if (alive.current && !request.signal.aborted) applyCatalog(result);
+            const result = await fetchChannelModels(channel, true, request.signal);
+            if (alive.current && !request.signal.aborted) applyCatalog(result, channel);
         } catch (failure) {
             if (alive.current && !request.signal.aborted) {
+                const guide = isModelScopeEntry ? modelScopeBindingGuide(errorReasonOf(failure)) : null;
+                if (guide) {
+                    setBindingGuide(guide);
+                    return;
+                }
                 setError(getTransportFailureKind(failure) === "timeout" ? "读取模型目录超时，请检查地址和网络后重试" : failure instanceof Error ? failure.message : "读取模型失败");
                 // 第二步没有「手动添加模型」按钮，只有下方的模型 ID 输入框；提示要跟着当前步骤走。
-                setNotice(servicePresetFor(draft) === "ark"
+                setNotice(servicePresetFor(channel) === "ark"
                     ? `火山方舟不提供 OpenAI 格式的模型目录，${step === 0 ? "点「手动添加模型」" : "在下面填写模型 ID"}手动填写。`
                     : `读不到模型目录时仍可手动添加模型 ID，${step === 0 ? "点「手动添加模型」" : "在下面填写"}继续；生成仍需要正确的服务地址、凭证和接口格式。`);
             }
         } finally { if (alive.current) setBusy(false); }
+    };
+    const verifyToken = async () => {
+        const token = tokenInput.trim();
+        if (!token || connectPhase === "verifying") return;
+        verifyAbort.current?.abort();
+        const controller = new AbortController();
+        verifyAbort.current = controller;
+        setConnectPhase("verifying");
+        setLiveMessage("正在验证令牌…");
+        setError("");
+        setNotice("");
+        setBindingGuide(null);
+        try {
+            const account = await verifyModelscopeAccount(token, controller.signal);
+            if (!alive.current || controller.signal.aborted) return;
+            const suggestion = modelscopeNameSuggestion(draft.name, nameTouched.current, account.username);
+            const next: ModelChannel = {
+                ...draft,
+                apiKey: token,
+                accountName: account.username,
+                accountAvatarUrl: account.avatarUrl || undefined,
+                accountStatus: "connected",
+                ...(suggestion ? { name: suggestion } : {}),
+            };
+            setDraft(next);
+            setConnectPhase("connected");
+            setLiveMessage(`已连接魔搭账号 ${account.username}`);
+            await fetchModels(next);
+        } catch (failure) {
+            if (!alive.current || controller.signal.aborted) return;
+            const reason = errorReasonOf(failure);
+            const guide = modelScopeBindingGuide(reason);
+            if (guide) {
+                setBindingGuide(guide);
+                // 绑定类问题不是令牌无效：连接卡回到中性未连接态，由反馈区指引完成绑定。
+                setConnectPhase("disconnected");
+                setLiveMessage(guide.message);
+                return;
+            }
+            const phase = modelScopeVerifyFailurePhase(reason, errorStatusOf(failure));
+            setConnectPhase(phase);
+            const detail = failure instanceof Error && failure.message
+                ? failure.message
+                : phase === "invalid-token" ? "令牌无效或已被重置，请重新复制" : "网络不通，请重试";
+            setLiveMessage(detail);
+        }
+    };
+    const openTokenPage = () => {
+        void openModelscopeLink("token");
+        setConnectPhase("awaiting-paste");
+        setLiveMessage("已在浏览器打开令牌页，复制后粘贴到下方");
+        requestAnimationFrame(() => tokenInputRef.current?.focus());
+    };
+    const replaceModelScopeToken = () => {
+        setDraft((current) => ({ ...current, apiKey: "", accountName: undefined, accountAvatarUrl: undefined, accountStatus: undefined }));
+        setTokenInput("");
+        setConnectPhase("disconnected");
+        setBindingGuide(null);
+        setLiveMessage("已移除魔搭账号连接");
     };
     const withSiblingProtocol = (channel: ModelChannel, profile: NonNullable<ModelChannel["modelProfiles"]>[number]): NonNullable<ModelChannel["modelProfiles"]>[number] => {
         if (profile.protocol) return profile;
@@ -364,8 +469,6 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
         </Form>
     </AppModal>;
     const selectedPreset = MODEL_SERVICE_PRESETS.find((item) => item.id === presetId)!;
-    const pluginServiceList = pluginServices(protocols);
-    const pluginService = pluginServiceList.find((item) => item.value === draft.interfaceType);
     const vendorList = vendorPresets(protocols);
     const vendor = !pluginService && presetId === "compatible" ? vendorPresetFor(draft, vendorList) : undefined;
     const vendorsOpen = moreVendors || Boolean(vendor);
@@ -418,8 +521,41 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                 </aside>
                 <Form layout="vertical" requiredMark={false} className="model-service-fields" disabled={busy} onFinish={() => void fetchModels()}>
                     <div className="model-service-form-title">{vendor ? <><ModelLogo size={28} /><div><h3>{vendor.label}</h3><p>填写 API Key 后读取模型。</p></div></> : pluginService ? <><ModelLogo icon={pluginService.value.startsWith("modelscope-") || /modelscope/i.test(pluginService.label) ? "ModelScope" : undefined} size={28} /><div><h3>{pluginService.label}</h3><p>由插件接入。填好连接信息后，读取或手动添加这个服务能用的模型。</p></div></> : <><ModelLogo icon={selectedPreset.icon} size={28} /><div><h3>{selectedPreset.name}</h3>{presetId === "compatible" && <p>用户可以自行添加第三方模型服务，但是 openDesign 无法确保所有第三方模型服务的兼容性</p>}{builtinPresetIntro(presetId) && <p>{builtinPresetIntro(presetId)}</p>}{isBuiltinPresetService(presetId) && <p>已预置 {presetModelCount(presetId)} 款{builtinPresetDescription(presetId)}模型及协议，填写 API Key 后可直接「一键保存并启用」，或点「读取模型」拉取在线目录</p>}</div></>}</div>
-                    <Form.Item label="连接名称"><Input aria-label="连接名称" placeholder="例如：我的创作账号" value={draft.name} onChange={(event) => patch({ name: event.target.value })} /></Form.Item>
-                    <Form.Item label={credential.apiKeyLabel} help={credential.apiKeyHelp}><Input.Password prefix={<KeyRound size={15} />} aria-label={credential.apiKeyLabel} autoComplete="new-password" placeholder={credential.apiKeyPlaceholder} value={draft.apiKey} onChange={(event) => patch({ apiKey: event.target.value })} /></Form.Item>
+                    {isModelScopeEntry && step === 0 && <ModelScopeConnectCard
+                        phase={connectPhase}
+                        username={draft.accountName || ""}
+                        avatarUrl={draft.accountAvatarUrl || ""}
+                        maskedToken={maskModelscopeToken(draft.apiKey)}
+                        busy={busy}
+                        onOpenTokenPage={openTokenPage}
+                        onReplace={replaceModelScopeToken}
+                        onRetry={() => void verifyToken()}
+                        onOpenAccount={() => void openModelscopeLink("account")}
+                        onOpenBindingDoc={() => void openModelscopeLink("binding-doc")}
+                    />}
+                    <Form.Item label="连接名称"><Input aria-label="连接名称" placeholder="例如：我的创作账号" value={draft.name} onChange={(event) => { nameTouched.current = true; patch({ name: event.target.value }); }} /></Form.Item>
+                    {isModelScopeEntry ? (connectPhase !== "connected" && <Form.Item label="访问令牌（ms- 开头）" help="在魔搭「我的访问令牌」页复制，仅保存在这台设备上。">
+                        <div className="modelscope-token-row">
+                            <Input.Password
+                                ref={tokenInputRef}
+                                aria-label="访问令牌（ms- 开头）"
+                                autoComplete="new-password"
+                                placeholder="粘贴 ms- 开头的访问令牌"
+                                value={tokenInput}
+                                disabled={connectPhase === "verifying"}
+                                onChange={(event) => {
+                                    setTokenInput(event.target.value);
+                                    if (connectPhase === "invalid-token" || connectPhase === "network-failed") setConnectPhase("awaiting-paste");
+                                }}
+                                onPressEnter={(event) => {
+                                    if (event.nativeEvent.isComposing) return;
+                                    event.preventDefault();
+                                    void verifyToken();
+                                }}
+                            />
+                            <Button type="primary" loading={connectPhase === "verifying"} disabled={busy || !tokenInput.trim()} onClick={() => void verifyToken()}>验证</Button>
+                        </div>
+                    </Form.Item>) : <Form.Item label={credential.apiKeyLabel} help={credential.apiKeyHelp}><Input.Password prefix={<KeyRound size={15} />} aria-label={credential.apiKeyLabel} autoComplete="new-password" placeholder={credential.apiKeyPlaceholder} value={draft.apiKey} onChange={(event) => patch({ apiKey: event.target.value })} /></Form.Item>}
                     <Form.Item label="服务地址" help="默认自动补齐 /v1；若服务不带版本前缀，可在地址末尾加 #（例如 http://127.0.0.1#）"><Input aria-label="服务地址" inputMode="url" placeholder="https://api.example.com/v1" value={draft.baseUrl} onChange={(event) => patch({ baseUrl: event.target.value })} /></Form.Item>
                     {!pluginService && <ChannelRequestAddressBlocks channel={draft} />}
                     <button type="button" className="model-service-advanced" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}><Settings2 size={15} />高级设置<ChevronDown size={14} /></button>
@@ -447,10 +583,23 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                 {draft.models.length > 0 && <><button type="button" className="model-service-advanced" aria-expanded={editingCapabilities} onClick={() => setEditingCapabilities(!editingCapabilities)}><Settings2 size={15} />高级模型设置与测试<ChevronDown size={14} /></button>{editingCapabilities && <ChannelModelSettings draft channel={draft} focusModel={focusModel} onChange={(modelProfiles) => setDraft((current) => ({ ...current, modelProfiles }))} />}</>}
             </div>}
         </div>
+        <span className="sr-only" role="status" aria-live="polite">{liveMessage}</span>
         {/* 提示放在滚动区外面：表单长的时候，滚到底部才看到的错误等于没提示。 */}
-        {(error || notice || credential.conflict || builtinPluginWarning) && <div className="model-service-feedback">
+        {(error || notice || credential.conflict || builtinPluginWarning || (isModelScopeEntry && step === 0 && (bindingGuide || connectPhase === "connected" || connectPhase === "invalid-token" || connectPhase === "network-failed"))) && <div className="model-service-feedback">
             {/* 凭证混用不等到点按钮才说：选完模型就应该看到要拆连接。 */}
             {(error || credential.conflict) && <Alert type="error" showIcon title={error || credential.conflict} />}
+            {isModelScopeEntry && step === 0 && bindingGuide && <Alert
+                type="error"
+                showIcon
+                title={bindingGuide.message}
+                action={<div className="modelscope-alert-actions">
+                    <Button size="small" onClick={() => void openModelscopeLink("account")}>打开魔搭账号设置</Button>
+                    <Button size="small" onClick={() => void openModelscopeLink("binding-doc")}>查看阿里云绑定说明</Button>
+                </div>}
+            />}
+            {isModelScopeEntry && step === 0 && !bindingGuide && !error && connectPhase === "connected" && <Alert type="success" showIcon title={`已连接魔搭账号 ${draft.accountName || ""}，正在读取模型目录…`} />}
+            {isModelScopeEntry && step === 0 && !bindingGuide && connectPhase === "invalid-token" && <Alert type="error" showIcon title="令牌无效或已被重置，请重新复制。" />}
+            {isModelScopeEntry && step === 0 && connectPhase === "network-failed" && <Alert type="warning" showIcon title="网络不通，请重试。" />}
             {builtinPluginWarning && <Alert type="warning" showIcon title={builtinPluginWarning} />}
             {notice && <Alert type="info" showIcon title={notice} />}
         </div>}

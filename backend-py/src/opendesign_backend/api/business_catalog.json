@@ -1000,6 +1000,11 @@
   "readOnly": false
  },
  {
+  "method": "POST",
+  "path": "/ai/modelscope/verify",
+  "readOnly": false
+ },
+ {
   "method": "PUT",
   "path": "/workspace/model-config",
   "readOnly": false

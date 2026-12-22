@@ -98,3 +98,27 @@
  .model-service-catalog-header { align-items:flex-start; }
  .model-service-model { gap:8px; }
 }
+
+/* ModelScope 账号直连连接卡（F-04-10） */
+.modelscope-connect-card { border:1px solid var(--workspace-border); border-radius:12px; padding:16px; background:var(--user-surface,var(--background)); margin-bottom:22px; }
+.modelscope-connect-row { display:flex; align-items:center; gap:12px; }
+.modelscope-connect-main { flex:1; min-width:0; }
+.modelscope-connect-title { margin:0; font-size:13px; font-weight:600; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.modelscope-connect-desc { margin:2px 0 0; font-size:12px; color:var(--user-ink-muted,var(--muted-foreground)); line-height:1.7; }
+.modelscope-connect-avatar { width:36px; height:36px; border-radius:50%; flex-shrink:0; object-fit:cover; }
+.modelscope-connect-badge { display:inline-flex; align-items:center; gap:4px; padding:1px 8px; border-radius:999px; background:color-mix(in srgb, var(--palette-status-success) 12%, transparent); color:var(--palette-status-success); font-size:11px; font-weight:600; }
+.modelscope-connect-masked { font-family:var(--font-mono,ui-monospace,monospace); font-size:12px; color:var(--user-ink-muted,var(--muted-foreground)); }
+.modelscope-connect-spinner { width:16px; height:16px; border:2px solid var(--surface-active); border-top-color:var(--workspace-accent); border-radius:50%; animation:modelscope-connect-spin .8s linear infinite; flex-shrink:0; }
+@keyframes modelscope-connect-spin { to { transform:rotate(360deg); } }
+.modelscope-connect-hintline, .modelscope-connect-error, .modelscope-connect-warning { display:flex; gap:8px; align-items:flex-start; font-size:13px; line-height:1.6; }
+.modelscope-connect-hintline { color:var(--foreground); }
+.modelscope-connect-error { color:var(--destructive); }
+.modelscope-connect-warning { color:var(--palette-status-warning); }
+.modelscope-connect-hintline svg, .modelscope-connect-error svg, .modelscope-connect-warning svg { flex-shrink:0; margin-top:2px; }
+.modelscope-connect-hint { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin-top:12px; padding-top:10px; border-top:1px dashed var(--workspace-border); font-size:12px; color:var(--user-ink-muted,var(--muted-foreground)); line-height:1.7; }
+.modelscope-connect-hint > svg { flex-shrink:0; }
+.modelscope-connect-link { padding:0; border:0; background:transparent; color:inherit; font-size:12px; text-decoration:underline; text-underline-offset:2px; cursor:pointer; }
+.modelscope-connect-link:hover { color:var(--foreground); }
+.modelscope-token-row { display:flex; gap:8px; align-items:center; }
+.modelscope-alert-actions { display:flex; gap:8px; flex-wrap:wrap; }
+.modelscope-channel-avatar { width:20px; height:20px; border-radius:50%; object-fit:cover; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; }
