@@ -377,3 +377,36 @@ def test_resume_target_change_returns_error_and_preserves_success(conn):
     assert "resources" not in payload["submissions"][1]
     assert conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 2
     assert _row(conn, "SELECT state FROM assistant_continuations WHERE id=?", (view["id"],))["state"] == "waiting"
+
+
+def test_resume_waits_for_ui_to_persist_new_task_bindings(conn):
+    from datetime import datetime, timezone, timedelta
+
+    uid, sid, _, call = _resume_fixture(conn, second_state="succeeded")
+    canvas = canvas_projects.get_canvas_project(conn, uid, "c1")
+    original = json.dumps(canvas)
+    now = datetime.now(timezone.utc)
+    conn.execute("UPDATE tasks SET created_at=? WHERE user_id=?", (now.isoformat(), uid))
+
+    def save():
+        conn.execute("UPDATE canvas_projects SET payload_json=? WHERE id='c1' AND user_id=?",
+                     (json.dumps(canvas), uid))
+
+    for node in canvas["nodes"]:
+        node["metadata"] = {}
+    save()
+    assert cont.build_resume_results(conn, uid, [call], "c1", sid) == ([], "waiting")
+    canvas["nodes"][0] = json.loads(original)["nodes"][0]
+    save()
+    assert cont.build_resume_results(conn, uid, [call], "c1", sid) == ([], "waiting")
+    conn.execute("UPDATE tasks SET created_at=? WHERE user_id=?", ((now - timedelta(minutes=2)).isoformat(), uid))
+    assert cont.build_resume_results(conn, uid, [call], "c1", sid)[0][0]["state"] == "error"
+    conn.execute("UPDATE tasks SET created_at=? WHERE user_id=?", (now.isoformat(), uid))
+    canvas["nodes"][1]["metadata"]["taskId"] = "different"
+    save()
+    assert cont.build_resume_results(conn, uid, [call], "c1", sid)[0][0]["state"] == "error"
+    canvas["nodes"].pop()
+    save()
+    assert cont.build_resume_results(conn, uid, [call], "c1", sid)[0][0]["state"] == "error"
+    conn.execute("UPDATE canvas_projects SET payload_json=? WHERE id='c1' AND user_id=?", (original, uid))
+    assert cont.build_resume_results(conn, uid, [call], "c1", sid)[0][0]["state"] == "success"

@@ -63,3 +63,10 @@ class AgentEngine(Protocol):
 
     @property
     def reply_id(self) -> str: ...
+
+@dataclass(frozen=True)
+class ImageInput:
+    """宿主已核对所有权的单张图片。拒绝外部 URL 与用户提供的文件路径。"""
+    resource_id: str
+    mime: str
+    data: bytes

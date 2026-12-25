@@ -2,7 +2,7 @@ import { Select } from "antd";
 import { assistantModelOptions, resolveAssistantModel } from "@/lib/assistant-model";
 import { modelDisplayName, resolveModelChannel, useConfigStore } from "@/stores/use-config-store";
 
-export function CanvasAssistantModelPicker({ busy }: { busy: boolean }) {
+export function CanvasAssistantModelPicker({ busy, fixed }: { busy: boolean; fixed?: string }) {
     const config = useConfigStore((state) => state.config);
     const selected = resolveAssistantModel(config);
     const options = assistantModelOptions(config).map((value) => ({
@@ -10,6 +10,11 @@ export function CanvasAssistantModelPicker({ busy }: { busy: boolean }) {
         label: modelDisplayName(config, value),
         title: `${modelDisplayName(config, value)} · ${resolveModelChannel(config, value).name}`,
     }));
+    if (fixed) return (
+        <span className="canvas-assistant-model truncate" title={"模板指定模型 · " + fixed}>
+            {options.find((o) => o.value === fixed)?.label ?? fixed}
+        </span>
+    );
     return (
         <Select
             className="canvas-assistant-model"

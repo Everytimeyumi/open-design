@@ -37,12 +37,16 @@ def op_skill_catalog(ctx, params):
     return {"skills": filtered[offset:end], "total": total, "offset": offset, "limit": limit}
 
 
-def op_skill_get(ctx, params):
+def op_skill_get(ctx, params, data_dir=None):
     args = _decode(params)
     skill_id = (args.get("skillId") or "").strip()
     if not skill_id:
         raise invalid_arg("invalid_skill_read", "skillId 必填")
     try:
+        if "versionId" in args or "contentHash" in args:
+            from .packages import pinned_instruction
+            return pinned_instruction(ctx.domain.conn, data_dir, ctx.user_id, skill_id,
+                                      args.get("versionId"), args.get("contentHash", ""))
         item = skills.skill_detail(ctx.domain.conn, skill_id)
     except Exception as err:
         from ..canvas.ops_read import _map_domain_error
@@ -51,7 +55,7 @@ def op_skill_get(ctx, params):
             "description": item.get("description") or "", "instruction": item.get("instruction") or ""}
 
 
-def register_skill_ops(registry):
+def register_skill_ops(registry, data_dir=None):
     import json
     schema = json.dumps({"type": "object", "properties": {
         "id": {"type": "string"}, "q": {"type": "string"},
@@ -64,4 +68,4 @@ def register_skill_ops(registry):
         "contentHash": {"type": "string"}}, "required": ["skillId"]}).encode()
     registry.register(Op(id="skill.get", summary="读取选定技能正文", read_only=True,
                          scope="canvas", assistant_canvas=True, params=get_schema,
-                         handler=op_skill_get))
+                         handler=lambda ctx, params: op_skill_get(ctx, params, data_dir)))

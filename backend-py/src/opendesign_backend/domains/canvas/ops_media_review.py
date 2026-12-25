@@ -1,11 +1,9 @@
 """media.review：
-独立多模态审片模型检查指定区间（最多 15 秒）。resolve 授权资源 → ffmpeg 截区间 + sha256 →
-审片 provider 门（无多模态默认模型 → media_review_unavailable）。不写画布、不建任务。
+检查授权、版本与区间。模型通道未接通前拒绝审片，不生成临时副本。
 """
 import hashlib
 import json
 import subprocess
-import tempfile
 
 from ..operations.errors import invalid_arg, precondition_failed, unsupported
 
@@ -77,24 +75,8 @@ def op_media_review(ctx, params, snapshot_getter):
     duration = _ffprobe_duration(str(path))
     if end > duration:
         raise invalid_arg("invalid_media_interval", "片段区间必须位于素材时长内")
-    with tempfile.NamedTemporaryFile(suffix=".mp4" if mode == "video" else ".wav", delete=False) as tmp:
-        out_path = tmp.name
-    cmd = ["ffmpeg", "-nostdin", "-hide_banner", "-ss", str(start / 1000.0), "-i", str(path),
-           "-t", str((end - start) / 1000.0), "-y", out_path]
-    proc = subprocess.run(cmd, capture_output=True, timeout=60)
-    if proc.returncode != 0:
-        raise precondition_failed("media_ffmpeg_unavailable", "媒体检查需要 ffmpeg", None)
-    with open(out_path, "rb") as fh:
-        sha = hashlib.sha256(fh.read()).hexdigest()
-    snapshot = snapshot_getter()
-    selection = (snapshot.get("mediaReviewModel") or "").strip()
-    if not selection:
-        raise unsupported("media_review_unavailable", "请在设置的默认模型中选择可用的多模态模型")
-    return {"source": {"canvasId": canvas_id, "resourceId": rid, "version": version,
-                       "startMs": start, "endMs": end},
-            "durationMs": duration, "hasAudio": mode == "video", "mediaSHA256": sha,
-            "review": {"model": selection, "observations": ""},
-            "note": "指定片段已交给审片模型；观察可能有遗漏，需与原始要求及可见画面对照。"}
+    # 模型设置只表示选择意向，没有真实请求或观察回执时不得标成审片成功。
+    raise unsupported("media_review_unavailable", "尚未接通审片模型，未分析指定片段")
 
 
 def conn_of(ctx):
@@ -112,7 +94,7 @@ def register_media_review_op(registry, snapshot_getter, data_dir=None):
         ctx.domain.data_dir = data_dir
         return op_media_review(ctx, params, snapshot_getter)
 
-    registry.register(Op(id="media.review", summary="用独立多模态审片模型检查指定区间（可能收费，最多15秒）",
+    registry.register(Op(id="media.review", summary="检查指定区间的审片可用性（尚无模型观察结果）",
                          scope="canvas", assistant_canvas=True, read_only=True, replay_unsafe=True,
                          params=b'{"type":"object","additionalProperties":false,"properties":{"canvasId":{"type":"string"},"nodeId":{"type":"string"},"assetId":{"type":"string"},"resourceId":{"type":"string"},"expectedVersion":{"type":"string"},"startMs":{"type":"integer"},"endMs":{"type":"integer"},"mode":{"type":"string","enum":["video","audio"]},"question":{"type":"string"}},"required":["canvasId","expectedVersion","startMs","endMs","question"]}',
                          handler=handler))

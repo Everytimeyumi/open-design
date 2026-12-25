@@ -184,3 +184,19 @@ def test_startup_reuses_existing_database_without_duplicate_versions(tmp_path):
     assert second.state.db.execute("SELECT COUNT(*) FROM skill_versions").fetchone()[0] == count
     assert second.state.db.execute("SELECT COUNT(*) FROM skills WHERE source = 3").fetchone()[0] == len(SEED_IDS)
     assert isinstance(second.state.db, sqlite3.Connection)
+
+
+def test_design_methods_have_registered_packages(tmp_path):
+    from opendesign_backend.domains.assistant_engine.design_profiles import catalog
+    from opendesign_backend.domains.skill.packages import pinned_instruction
+    conn = _app(tmp_path).state.db
+    uid = conn.execute("SELECT id FROM workspaces LIMIT 1").fetchone()[0]
+    expected = {key for card in catalog().values() for key in card.get("skills", []) + card.get("optional", [])}
+    assert len(expected) == 24
+    for key in expected:
+        row = conn.execute("SELECT current_version_id,content_hash FROM skills WHERE id=?", (key,)).fetchone()
+        assert row and all(row)
+        skills.set_skill_added(conn, uid, key, True)
+        text = pinned_instruction(conn, tmp_path, uid, key, *row)["instruction"]
+        for section in ("输入示例", "反例", "输出模板", "检查"):
+            assert section in text

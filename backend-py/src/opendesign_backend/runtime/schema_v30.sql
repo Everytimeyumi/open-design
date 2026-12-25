@@ -95,3 +95,49 @@ CREATE TABLE IF NOT EXISTS `assistant_agent_contexts` (
   `updated_at` text NOT NULL,
   PRIMARY KEY (`session_id`, `agent_id`)
 );
+
+-- 设计模板本身随应用分发。覆盖按修订追加，恢复默认也保留历史。
+CREATE TABLE IF NOT EXISTS assistant_profile_overrides (
+    user_id TEXT NOT NULL,
+    profile_id TEXT NOT NULL,
+    revision INTEGER NOT NULL CHECK (revision > 0),
+    base_version INTEGER NOT NULL,
+    changes_json TEXT NOT NULL,
+    PRIMARY KEY (user_id, profile_id, revision)
+);
+
+CREATE TABLE IF NOT EXISTS assistant_design_runs (
+    user_id TEXT NOT NULL, canvas_id TEXT NOT NULL, session_id TEXT NOT NULL,
+    team_id TEXT NOT NULL, run_id TEXT NOT NULL, revision INTEGER NOT NULL,
+    state_json TEXT NOT NULL,
+    PRIMARY KEY (user_id, canvas_id, session_id, team_id, run_id)
+);
+
+CREATE TABLE IF NOT EXISTS assistant_design_artifacts (
+    user_id TEXT NOT NULL, canvas_id TEXT NOT NULL, session_id TEXT NOT NULL,
+    team_id TEXT NOT NULL, run_id TEXT NOT NULL, stage_id TEXT NOT NULL,
+    version INTEGER NOT NULL, owner_id TEXT NOT NULL, inputs_json TEXT NOT NULL,
+    content TEXT NOT NULL,
+    PRIMARY KEY (user_id, canvas_id, session_id, team_id, run_id, stage_id, version)
+);
+
+-- 同一用户在一个会话内对同一份草稿重试，保留原批次及内容摘要。
+CREATE TABLE IF NOT EXISTS assistant_design_batches (
+    user_id TEXT NOT NULL, canvas_id TEXT NOT NULL, session_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL, batch_key TEXT NOT NULL, draft_hash TEXT NOT NULL,
+    PRIMARY KEY (user_id, canvas_id, session_id, agent_id, batch_key)
+);
+
+-- 私有副本在创建时冻结来源配置，后续编辑沿用覆盖表。
+CREATE TABLE IF NOT EXISTS assistant_design_profiles (
+    user_id TEXT NOT NULL, profile_id TEXT NOT NULL, profile_json TEXT NOT NULL,
+    PRIMARY KEY (user_id, profile_id)
+);
+
+-- 仅存用户主动确认的方向文本和出处，不保存模型思考内容。
+CREATE TABLE IF NOT EXISTS assistant_design_rules (
+    user_id TEXT NOT NULL, project_key TEXT NOT NULL, revision INTEGER NOT NULL,
+    source_canvas TEXT NOT NULL, run_id TEXT NOT NULL, direction_version INTEGER NOT NULL,
+    choice TEXT NOT NULL, created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, project_key, revision)
+);

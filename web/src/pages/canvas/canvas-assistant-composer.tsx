@@ -47,6 +47,7 @@ type Props = {
     permissionCeiling?: AssistantPermissionCeiling;
     permissionLocked?: boolean;
     teamAgent?: boolean;
+    fixedModel?: string;
     onPermissionChange?: (mode: AssistantPermissionMode) => void;
     /** 递增一次就把焦点放回输入框（审批弹窗里「调整要求」后用）。 */
     focusSignal?: number;
@@ -78,6 +79,7 @@ export function CanvasAssistantComposer({
     permissionCeiling = "full-access",
     permissionLocked,
     teamAgent,
+    fixedModel,
     onPermissionChange,
     focusSignal,
 }: Props) {
@@ -155,7 +157,7 @@ export function CanvasAssistantComposer({
             <div className="canvas-assistant-composer-footer">
                 <div className="canvas-assistant-composer-settings">
                 {contextUsage}
-                <CanvasAssistantModelPicker busy={disabled || streaming || Boolean(modelBusy)} />
+                <CanvasAssistantModelPicker fixed={fixedModel} busy={disabled || streaming || Boolean(modelBusy)} />
                 {planArmed ? <Tooltip title="这条消息只做调研和计划，不会改动画布"><span className="canvas-assistant-plan-model"><ListTodo className="size-3" aria-hidden="true" />计划模型</span></Tooltip> : null}
                 {onPermissionChange ? <Tooltip title={permissionHint}>
                     <Select className="canvas-assistant-permission" size="small" variant="borderless" aria-label="助手权限" value={permissionValue} disabled={disabled || permissionLocked || permissionOptions.length <= 1}

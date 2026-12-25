@@ -52,3 +52,9 @@ describe("助手已确认失败与断流未知结果分开", () => {
         await expect(validateSkillInstructionBytes(null, "字".repeat(800_000))).resolves.toBeUndefined();
     });
 });
+
+test("团队预算按整次运行共享，发消息不会重新计数", () => {
+    const text = agentAssistantFailureText("design_team_budget_exhausted");
+    expect(text).toContain("共享限额");
+    expect(text).not.toContain("发送新消息继续");
+});

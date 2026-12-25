@@ -129,3 +129,99 @@ async def test_team_assign_is_the_only_external_tool():
     await _drain(engine)
     assert await engine._pipeline.leader.toolkit.get_tool("TeamAssign") is not None
     assert engine.parked_tool_calls() == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("length, fill", [(4000, "A"), (4001, "A"), (4001, "甲")])
+async def test_two_members_across_restart_with_reply_boundary(length, fill, tmp_path, monkeypatch):
+    """重建引擎后定向交给第二位成员，验证事件摘要与持久化原文的区别。"""
+    from opendesign_backend.domains.assistant_engine.turn_budget import BudgetError, TurnBudget
+
+    budget = TurnBudget(tmp_path, "session", "turn", max_requests=6)
+    call = ScriptModel._call_api
+    inputs = []
+
+    async def counted(model, *args, **kwargs):
+        budget.spend_request()
+        inputs.append((model, str((args, kwargs))))
+        return await call(model, *args, **kwargs)
+
+    monkeypatch.setattr(ScriptModel, "_call_api", counted)
+    first = fill * (length - 1) + "终"
+    leader, analyst = _specs(ScriptModel(_leader_responses()), ScriptModel([[TextBlock(text=first)]]))
+    reviewer = ParticipantSpec(
+        agent_id="od_review", asc_name=participant_name("od_review", "member"),
+        display_name="评审", system_prompt="只读评审", tools=(),
+        model=ScriptModel([[TextBlock(text="已复核")]]), description="评审方向",
+    )
+    members = [analyst, reviewer]
+    results = []
+    engine = AgentScopeTeamEngine(leader, members, snapshot_hash="same", max_iters=6,
+                                  on_result=lambda *args: results.append(args))
+    events = await _drain(engine)
+    ends = [e.data for e in events if e.kind == "delegate" and e.data["phase"] == "end"]
+    assert len(ends) == 1
+    assert ends[0]["memberAgentId"] == analyst.agent_id
+    assert ends[0]["status"] == ("completed" if length == 4000 else "truncated")
+    assert ends[0]["reply"] == first[:4000]
+    assert reviewer.model.calls == 0
+    saved = json.loads(json.dumps(engine.dump_state()))
+    # TeamPipeline 在委派后清空成员上下文，完整结果须单独持久化。
+    assert saved["team"]["members"][MEMBER]["context"] == []
+    checkpoint = tmp_path / "result.json"
+    checkpoint.write_text(json.dumps(results))
+    assert json.loads(checkpoint.read_text()) == [["call-1", analyst.agent_id, first]]
+    budget = TurnBudget(tmp_path, "session", "turn", max_requests=6)
+    assert budget.requests == 3
+    prompt = "复核：" + json.loads(checkpoint.read_text())[0][2]
+    leader2, _ = _specs(ScriptModel(_leader_responses(reviewer.asc_name, prompt)), analyst.model)
+    restored = AgentScopeTeamEngine(leader2, members, state_blob=saved,
+                                    snapshot_hash="same", max_iters=6)
+    if fill == "甲":
+        # 中文长输入触发压缩，额外请求与领导、成员共用同一预算。
+        with pytest.raises(BudgetError):
+            await _drain(restored)
+        assert budget.requests == 6
+        assert leader.model.calls + leader2.model.calls + analyst.model.calls + reviewer.model.calls == 6
+        return
+    events = await _drain(restored)
+    ends = [e.data for e in events if e.kind == "delegate" and e.data["phase"] == "end"]
+    assert len(ends) == 1
+    assert ends[0]["memberAgentId"] == reviewer.agent_id
+    assert ends[0]["reply"] == "已复核"
+    assert ends[0]["prompt"] == prompt[:2000]
+    assert any(model is reviewer.model and prompt in data for model, data in inputs)
+    assert budget.requests == 6
+    with pytest.raises(BudgetError):
+        budget.spend_request()
+    assert analyst.model.calls == reviewer.model.calls == 1
+    assert leader.model.calls + leader2.model.calls == 4
+
+
+@pytest.mark.asyncio
+async def test_ephemeral_image_input_is_explicit_and_never_in_team_state():
+    import base64
+    from opendesign_backend.domains.assistant_engine.agentscope_adapter import inspect_image
+    from opendesign_backend.domains.assistant_engine.engine_port import ImageInput
+
+    encoded = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    sample = ImageInput("fixture", "image/png", base64.b64decode(encoded))
+    received = []
+
+    class LocalModel(ScriptModel):
+        async def _call_api(self, *args, **kwargs):
+            assert not kwargs["tools"]
+            received.append(str(await self.formatter.format(kwargs["messages"])))
+            return await super()._call_api(*args, **kwargs)
+
+    model = LocalModel([[TextBlock(text="模拟观察")]])
+    for enabled, capable, allowed in [(False, True, {"fixture"}), (True, False, {"fixture"}), (True, True, set())]:
+        assert await inspect_image(model, sample, "测试", enabled=enabled, capable=capable, authorized=allowed) is None
+    for invalid in (ImageInput("fixture", "image/jpeg", sample.data), ImageInput("fixture", "image/png", b"x"),
+                    ImageInput("fixture", "image/png", sample.data * 40000)):
+        assert await inspect_image(model, invalid, "测试", enabled=True, capable=True, authorized={"fixture"}) is None
+    assert not received
+    result = await inspect_image(model, sample, "测试", enabled=True, capable=True, authorized={"fixture"})
+    assert result == {"resourceId": "fixture", "observations": "模拟观察"}
+    assert len(received) == 1 and "data:image/png;base64," + encoded in received[0]
+    assert encoded not in str(result)

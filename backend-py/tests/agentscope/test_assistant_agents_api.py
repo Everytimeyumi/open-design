@@ -167,3 +167,153 @@ def test_list_requires_ui_session(tmp_path):
         assert response.status_code == 403
         create = bare.post("/api/assistant/agents", json={"name": "x"})
         assert create.status_code == 403
+
+
+def test_design_profiles_opt_in_and_revision(client):
+    url = "/api/assistant/agents/od_general"
+    def read():
+        return client.get("/api/assistant/agents/options").json()["data"]["designProfiles"]
+
+    assert len(read()) == 23
+    payload = {"schemaVersion": 1, "revision": 0, "changes": {"name": "导演"}}
+    assert client.put(url, json=payload).status_code == 200
+    assert read()[0]["name"] == "导演"
+    assert _agents(client)["director"]["name"] == "导演"
+    assert client.put(url, json=payload).status_code == 409
+    assert client.put(url, json={"name": "旧请求"}).status_code == 404
+    assert client.put(url, json={**payload, "revision": 1, "changes": {"mode": "director"}}).status_code == 400
+    assert client.put(url, json={"schemaVersion": 1, "revision": 1, "reset": True}).status_code == 200
+    assert read()[0]["name"] == "openDesign"
+
+
+def test_design_canvas_list_does_not_change_legacy(client):
+    items = client.get("/api/assistant/agents?schemaVersion=1").json()["data"]["agents"]
+    assert items[0]["agentId"] == "od_general"
+    assert items[0]["designInfo"]["example"]
+    assert all("designInfo" not in item for item in _agents(client).values())
+    assert sum(item["agentId"].startswith("od_") and item["kind"] == "preset" for item in items) == 16
+    assert sum(item["kind"] == "team" for item in items) == 7
+    assert len(_agents(client)) == 4
+    assert all(item["toolMode"] != "director" for item in items if item["agentId"].startswith("od_"))
+
+
+def test_copy_profile_and_build_private_team(client):
+    route = "/api/assistant/agents"
+
+    def profiles():
+        return {p["id"]: p for p in client.get(route + "/options").json()["data"]["designProfiles"]}
+
+    clone = client.post(route, json={"schemaVersion": 1, "copyFrom": "od_space",
+                                     "name": "展厅研究", "revision": 0})
+    assert clone.status_code == 200
+    role = clone.json()["data"]["profileId"]
+    assert profiles()[role]["origin"] == "od_space"
+    assert client.put(f"{route}/{role}", json={"schemaVersion": 1, "revision": 0,
+                                               "changes": {"persona": "只研究展厅"}}).status_code == 200
+    assert "persona" not in profiles()["od_space"]
+    candidates = [role, "od_graphic", "od_review"]
+    new = {"schemaVersion": 1, "name": "展览组", "lead": "od_creative", "members": candidates}
+    created = client.post(route, json=new)
+    assert created.status_code == 200
+    key = created.json()["data"]["profileId"]
+    team = profiles()[key]
+    assert [s["id"] for s in team["slots"]] == [new["lead"], *candidates]
+    assert client.put(route + "/" + key, json={"schemaVersion": 1, "revision": 0,
+                                               "changes": {"members": ["od_space"]}}).status_code == 200
+    assert [s["id"] for s in profiles()[key]["slots"]] == ["od_creative", "od_space"]
+    assert len(_agents(client)) == 4
+    for bad in [[], ["od_creative"], [role, role], ["director"], [key], ["od_team_ip"], ["x"] * 9]:
+        assert client.post(route, json={**new, "members": bad}).status_code == 400
+    assert client.post(route, json={**new, "tools": ["builtin:Bash"]}).status_code == 400
+    assert client.post(route, json={"schemaVersion": 1, "copyFrom": role, "revision": 0,
+                                    "name": "基于过期版本"}).status_code == 409
+
+
+def test_design_switches_keep_legacy_and_overrides(client, monkeypatch):
+    route = "/api/assistant/agents"
+    def items():
+        return {r["agentId"]: r for r in client.get(route + "?schemaVersion=1").json()["data"]["agents"]}
+
+    edit = {"schemaVersion": 1, "revision": 0, "changes": {"name": "保留名称"}}
+    assert client.put(route + "/od_team_brand", json=edit).status_code == 200
+    legacy = _agents(client)
+    monkeypatch.setenv("OPENDESIGN_DESIGN_TEAMS", "0")
+    assert "od_team_brand" not in items() and "od_general" in items()
+    stopped = client.put(route + "/od_team_brand", json={**edit, "revision": 1})
+    assert stopped.status_code == 409 and "agent_disabled" in stopped.text
+    monkeypatch.setenv("OPENDESIGN_DESIGN_PROFILES", "0")
+    assert items() == legacy
+    assert client.get(route + "/options").json()["data"]["designProfiles"] == []
+    monkeypatch.delenv("OPENDESIGN_DESIGN_PROFILES")
+    monkeypatch.delenv("OPENDESIGN_DESIGN_TEAMS")
+    assert items()["od_team_brand"]["name"] == "保留名称"
+    assert _agents(client) == legacy
+
+
+def test_stage_editor_preserves_required_edges_and_rejects_cycles(client):
+    route = "/api/assistant/agents"
+    url = route + "/od_team_interface"
+
+    def read():
+        cards = client.get(route + "/options").json()["data"]["designProfiles"]
+        return next(c for c in cards if c["id"] == "od_team_interface")
+
+    def save(stages, revision=0):
+        return client.put(url, json={"schemaVersion": 1, "revision": revision, "changes": {"stageEdits": stages}})
+
+    graph = read()["stagePreview"]
+    assert set(graph["page"]["required"]) == {"copy", "od_ui", "od_visual"}
+    for bad in ({"unknown": {}}, {"copy": {"after": ["missing"]}}, {"copy": {"after": ["page"]}},
+                {"copy": {"owner": "director"}}, {"copy": {"after": ["copy"]}},
+                {"copy": {"after": ["od_ui"]}, "od_ui": {"after": ["copy"]}}):
+        assert save(bad).status_code == 400
+    assert save({"copy": {"check": "错误后有返回入口", "after": ["od_visual"]}}).status_code == 200
+    updated = read()["stagePreview"]
+    assert updated["copy"]["depends"] == ["direction", "od_visual"]
+    assert "错误后有返回入口" in updated["copy"]["task"]
+    assert save({}, 1).status_code == 200
+    assert read()["stagePreview"] == graph
+
+
+def test_local_design_preview_uses_actual_permissions(client):
+    def read():
+        data = client.get("/api/assistant/agents/options").json()["data"]
+        return {card["id"]: card for card in data["designProfiles"]}
+
+    cards = read()
+    for card in cards.values():
+        preview = card["modePreview"]
+        assert set(preview["plan"]) <= set(preview["canvas"])
+        assert set(preview["read"]) <= set(preview["canvas"])
+        assert "builtin:AskUser" in preview["plan"]
+        assert not {"canvas.node.update", "canvas.nodes.create", "canvas.generation.propose"} & set(preview["plan"])
+        assert not any(op.startswith("canvas.script.") for op in preview["canvas"])
+    assert "canvas.script.prepare" in cards["od_film"]["modePreview"]["storyboard"]
+    assert "canvas.script.prepare" not in cards["od_general"]["modePreview"]["storyboard"]
+    payload = {"schemaVersion": 1, "revision": 0, "changes": {"allowedOps": ["canvas.get"]}}
+    assert client.put("/api/assistant/agents/od_creative", json=payload).status_code == 200
+    updated = read()
+    assert updated["od_team_brand"]["modePreview"]["canvas"] == ["canvas.get"]
+    assert updated["od_team_brand"]["revision"] == 0
+    assert updated["od_creative"]["effectiveOps"] == ["canvas.get"]
+    assert "builtin:AskUser" in updated["od_creative"]["modePreview"]["canvas"]
+
+
+def test_read_only_design_revision_after_reset(client, monkeypatch):
+    options = "/api/assistant/agents/options"
+    url = "/api/assistant/agents/od_general"
+    query = options + "?profileId=od_general&profileRevision="
+    for revision, changes in enumerate([{"name": "旧名称"}, {"enabled": False}]):
+        assert client.put(url, json={"schemaVersion": 1, "revision": revision, "changes": changes}).status_code == 200
+    assert client.put(url, json={"schemaVersion": 1, "revision": 2, "reset": True}).status_code == 200
+    assert client.get(query + "1").json()["data"] == {
+        "revision": 1, "baseVersion": 1, "changes": {"name": "旧名称"}}
+    assert client.get(query + "2").json()["data"]["changes"] == {"name": "旧名称", "enabled": False}
+    assert client.get(query + "3").json()["data"]["changes"] == {}
+    for bad in ("0", "-1", "4", "1.25", "9" * 19):
+        assert client.get(query + bad).status_code == 404
+    assert client.get(query.replace("od_general", "od_copy") + "1").status_code == 404
+    current = client.get(options).json()["data"]["designProfiles"][0]
+    assert current["revision"] == 3 and current["enabled"] and current["name"] == "openDesign"
+    monkeypatch.setenv("OPENDESIGN_DESIGN_PROFILES", "0")
+    assert client.get(query + "1").status_code == 404

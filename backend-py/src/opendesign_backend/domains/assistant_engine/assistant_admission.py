@@ -68,6 +68,9 @@ def parse(raw):
     if not isinstance(plan_mode, bool):
         raise AdmissionError(400, "planMode 无效")
     raw_agent = body.get("agentId")
+    if "schemaVersion" in body and (type(body["schemaVersion"]) is not int
+                                    or body["schemaVersion"] != 1 or not raw_agent):
+        raise AdmissionError(400, "新协议必须明确指定助手与版本")
     agent_id = BUILTIN_DIRECTOR_ID if raw_agent is None or raw_agent == "" else raw_agent
     if not isinstance(agent_id, str) or not AGENT_ID_PATTERN.match(agent_id.strip()):
         raise AdmissionError(400, "助手标识无效")
@@ -75,7 +78,7 @@ def parse(raw):
     validate_attachments(attachments)
     return {"canvasId": canvas_id, "message": message,
             "permissionMode": assistant_turns.mode(permission_mode), "planMode": plan_mode,
-            "agentId": agent_id,
+            "agentId": agent_id, **({"designAction": body["designAction"]} if "designAction" in body else {}),
             "sessionId": (body.get("sessionId") or "").strip(),
             "requestId": request_id or "", "attachments": attachments,
             "selectedNodeIds": _string_list(body.get("selectedNodeIds")),
@@ -118,7 +121,8 @@ def validate_agent_skills(conn, user_id, pins):
             if cap == "model.image":
                 raise AdmissionError(409, "无法确认当前模型的图片输入支持。请暂时选择不要求图片理解的技能。")
             raise AdmissionError(409, "这个技能要求尚未确认的能力：" + str(cap))
-        result.append({"skillId": skill_id, "versionId": version_id, "contentHash": content_hash})
+        result.append({"skillId": skill_id, "versionId": version_id,
+                       "contentHash": content_hash or versions[0]["content_hash"] or ""})
     return result
 
 
@@ -298,6 +302,7 @@ def turn_input(payload, references):
     技能 pin 进回合记录（撤销/重放的身份比对要用），附件随回合带上供上下文渲染。
     """
     return {"permission_mode": payload["permissionMode"],
+            **({"design_action": payload["designAction"]} if "designAction" in payload else {}),
             "plan_mode": bool(payload.get("planMode")),
             "selected_node_ids": payload.get("selectedNodeIds") or [],
             "asset_ids": [item["id"] for item in references if item["kind"] == "asset"],

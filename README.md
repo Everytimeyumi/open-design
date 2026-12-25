@@ -1,6 +1,6 @@
 # openDesign
 
-**本地优先的 AI 影视 / 短剧创作工作台** —— 在自由无限画布中连接剧本、分镜、素材、模型与生成任务，让一次生成变成可继续编辑、迭代和积累的创作工程。
+**本地优先的 AI 设计与创作工作台**。在自由画布中连接简报、文本、素材、模型与生成任务，让一次生成变成可继续编辑、迭代和积累的创作工程。
 
 **简体中文** | [English](#english)
 
@@ -30,6 +30,16 @@
 > 画布截图展示工作区中此前真实生成的猫咪图片与视频素材及其节点连线布局；这些素材用于呈现画布组织方式，并非某次新生成任务的实时结果。
 
 ### 可自定义 Agent
+
+新建对话默认使用 **openDesign**。在画布助手标题处切换 16 位设计助手或 7 支内置团队。打开「创作助手 → 设计模板」可以改显示名、补充要求、模型和工具，设置请求和工具限额，调整成员顺序或恢复默认。可复制模板，也可从空白创建团队。清空工具后仅可咨询。停用成员会使相关团队暂时不可用。
+
+- **单人试用**　选中文本节点，输入“把标题的周五改成周六”，核对写入确认卡。可用操作由角色和本轮权限决定，包括创建文本或图片草稿、连接已选节点、移动选区、配置媒体草稿、绑定已引用素材和准备生成提案。图片草稿尚无生成结果。素材引用不能证明模型看过图片或视频。
+- **单图观察**　默认关闭。管理员可将后端环境变量 `OPENDESIGN_DESIGN_VISION_MODEL` 设为已核实支持图片的模型键。具备看图权限的设计助手在非计划模式下，收到 `/看图 描述构图` 和一份本地 PNG 分析附件（最多 2 MiB）时，会向匹配的模型发送图片和问题，可能额外计费。清空变量并重启后端可关闭。
+- **团队试用**　选择品牌设计团队，发送品牌、受众、载体与约束。展开阶段列表，逐步继续，选用候选方向或手填要求。方向确认时可展开交付范围，勾选需要的成果，留空默认全部。团队自动保留前置步骤和评审。界面团队扩展页面前还会要求确认代表页面。方向、画布写入和付费生成分别确认。开启长期记忆后，勾选保存才会把方向用于后续项目对话。评审发现阻塞问题时，按问题单退回作者修订。同一成果连续两次出现相同阻塞问题时，请人工核对后新建对话。取消团队任务会停止后续阶段，使未执行提案失效，保留已有操作。返工只更新相关阶段草稿，不回滚用户已编辑的画布。运行中修改团队配置后请新建对话。每次继续都可能调用配置的模型并产生费用。
+- **分镜**　选择影视或分镜角色，用 `/分镜 ` 加需求明确开启本轮脚本工具，例如“/分镜 新建三行脚本”。修改已有脚本时先选中节点。改动首帧或视频提示词可能同步关联草稿，需要同时选中关联节点。
+- **配置试跑**　在设计模板中按类型、领域、工具或可用性筛选。展开“本地试跑”，核对各模式的可用工具、阶段依赖、确认点与请求限额。试跑不保存设置，不发送简报。保存两次后，展开“比较个人修订”，输入旧修订号，可对照当时的个人设置和当前已保存的设置。比较不会套用旧权限或丢弃草稿。
+- **继续和恢复**　用阶段按钮推进时，默认不附带输入区资料。需要时勾选本次共享的节点、附件和技能，不会发送未提交的文字。展开阶段记录可核对用量、版本和授权引用。重选方向后，已移出范围的阶段仍可查看历史用量。若显示中断，先查画布与历史，再结算用量。结算不会重发操作。相同原稿在同一助手会话中重试会复用节点，需要副本时请明确要求使用新批次。
+- **设计方法**　24 项本地方法在技能页按需添加，在对话中选择版本。若无法校验版本或正文，请核对安装状态并重新选择。团队阶段内容保存在本机，参与模型会收到相关资料。不要在简报中加入凭据。
 
 openDesign 的 Agent 运行时基于 **AgentScope**（Apache-2.0，SysML team of Alibaba Tongyi Lab）：[项目仓库](https://github.com/agentscope-ai/agentscope) · [官方文档](https://docs.agentscope.io/)。后端通过 `agentscope==2.0.13` 接入，并且只允许由 `backend-py/src/opendesign_backend/domains/assistant_engine/agentscope_adapter.py` 单点适配。
 
@@ -281,7 +291,7 @@ node --test scripts/audit-secrets.test.mjs scripts/audit-brand.test.mjs scripts/
 
 ## English
 
-**A local-first AI film and short-drama production workbench** — connect scripts, storyboards, assets, models, and generation tasks on a freeform infinite canvas, turning each generation into an editable, reusable creative project.
+**A local-first AI design and creative workbench.** Connect briefs, text, assets, models, and generation tasks on a freeform infinite canvas, turning each generation into an editable, reusable creative project.
 
 [简体中文](#简体中文) | **English**
 
@@ -309,6 +319,16 @@ All screenshots below come from the real openDesign desktop app (dark theme, 144
 > The canvas screenshot shows cat image and video assets genuinely generated earlier in the workspace, arranged with nodes and connections; they demonstrate the canvas layout rather than a live result from a new generation run.
 
 ### Customizable Agents
+
+New conversations start with **openDesign**. Use the canvas assistant header to choose from 16 assistants and 7 built-in teams. In Assistants → Design templates, edit the display name, instructions, model and tools, adjust usage limits, reorder members or restore defaults. You can copy templates or create a team from scratch. Clearing all tools limits the assistant to advice. Disabling a member makes dependent teams unavailable.
+
+- **Solo** Select a text node, ask to change Friday to Saturday in its title and review the write request. Depending on the role, assistants can create text or image drafts, connect selected nodes, move selections, configure media drafts, bind referenced assets and propose generation. An image draft contains no generated output. A media reference alone does not establish visual access.
+- **Image inspection** Disabled by default. An administrator can set `OPENDESIGN_DESIGN_VISION_MODEL` to a verified image-capable model key. Outside plan mode, a permitted role can send one local PNG analysis attachment (up to 2 MiB) and the question to that matching model when you type `/看图 Describe the layout`. This may incur an extra charge. Clear the variable and restart the backend to disable it.
+- **Team** Choose the brand team and supply a name, audience, applications and constraints. Expand the stages, advance one step at a time and select a direction or enter your own requirements. When confirming a direction, select specific deliverables or leave the list empty for all of them. The team keeps prerequisites and review. The interface team asks for confirmation of a representative page before expanding variants. Direction, canvas writes and paid generation require separate decisions. With long-term memory enabled, opt in to reuse the direction in later project conversations. Return blocking review issues to their authors for revision. If the same blocker recurs on unchanged work, review it and start a new conversation. Cancelling the team run stops further stages and invalidates pending proposals while preserving completed operations. Rework revises dependent drafts and preserves manual canvas edits. Start a new conversation after changing the team configuration. Each step can incur model charges.
+- **Storyboards** Select a film or storyboard role and start the message with `/分镜 ` to enable script tools for that turn. Select the script and any linked media whose draft prompts could be updated.
+- **Preview** Filter templates by type, discipline, tool or availability. Open the local preview to check tool access, stage dependencies, decisions and request limits. It does not save settings or send a brief. After two saves, open the revision comparison and enter an earlier revision number. Comparing saved settings leaves permissions and unsaved edits unchanged.
+- **Resume** Stage buttons omit composer data by default. Opt in to share selected nodes, attachments and pinned skills for one step. Unsent text stays in the composer. Expand a stage to inspect usage, versions and authorized references. Stages removed from the scope retain their usage history. After interruption, review the canvas and history before reconciling usage. Reconciliation never resends operations. Retrying the same draft with the same assistant in one conversation reuses its nodes. Ask for a new batch to create a separate copy.
+- **Methods** Add any of the 24 local design methods on the Skills page and pin a version in chat. Check installation and reselect the version if validation fails. Stage records stay local, but participating models receive relevant material. Keep credentials out of briefs.
 
 openDesign's agent runtime is built on **AgentScope** (Apache-2.0, SysML team of Alibaba Tongyi Lab): [repository](https://github.com/agentscope-ai/agentscope) · [official documentation](https://docs.agentscope.io/). The backend uses `agentscope==2.0.13`, isolated to a single adapter at `backend-py/src/opendesign_backend/domains/assistant_engine/agentscope_adapter.py`.
 

@@ -23,25 +23,8 @@ export type AssistantModelInfo = {
 
 export type AssistantPermissionMode = "read-only" | "canvas" | "full-access";
 
-export type AssistantAgentKind = "director" | "preset" | "custom" | "team";
-export type AssistantDelegationStatus = "running" | "completed" | "error" | "truncated" | "cancelled";
-
-/** 团队领导把子任务交给成员的一次委派；正文只给最终摘要，不暴露成员中间步骤。 */
-export type AssistantDelegation = {
-    delegationId: string;
-    memberAgentId: string;
-    memberName: string;
-    prompt: string;
-    status: AssistantDelegationStatus;
-    reply?: string;
-};
-
-/** NDJSON delegation 行：phase=start 先占位，phase=end 补状态与最终回复。 */
-export type AssistantDelegationEvent = Omit<AssistantDelegation, "status"> & {
-    phase: "start" | "end";
-    status: AssistantDelegationStatus;
-};
-
+export type { AssistantAgentKind, AssistantDelegationStatus, AssistantDelegation, AssistantDelegationEvent } from "./assistant-delegation";
+import type { AssistantAgentKind, AssistantDelegation, AssistantDelegationEvent } from "./assistant-delegation";
 
 export function assistantPermissionMode(value: unknown): AssistantPermissionMode {
     return value === "read-only" || value === "full-access" ? value : "canvas";
@@ -396,6 +379,10 @@ export function agentAssistantFailureText(reason: string | undefined, fallback =
             return "模型响应时间过长，这一轮尚未完成。已完成的改动会保留，可以继续处理。";
         case "turn_interrupted":
             return "上一轮执行中断，已经落地的改动已保留。请查看画布和改动记录后再继续。";
+        case "design_team_budget_exhausted":
+            return "本次团队运行已达到共享限额。阶段草稿和已落地的改动会保留，请核对后新建对话。";
+        case "design_stage_blocked":
+            return "团队阶段无法推进，请核对阶段、成员配置和修订次数，必要时新建对话。";
         case "turn_request_budget_exhausted":
         case "turn_tool_step_budget_exhausted":
             return "这一轮已达到调用上限，已停止继续执行。可以发送新消息继续，已落地的改动会保留。";
@@ -715,7 +702,10 @@ function attachmentRequestValue({ resourceId, kind, name, mimeType, bytes, purpo
 export type AssistantSkillSelection = { skillId: string; versionId: string; contentHash: string; skillName?: string; version?: string };
 export type AssistantSupplementInput = { message: string; attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[] };
 
+export type DesignAction = { runId: string; revision: number; kind: "choose" | "redo" | "reject" | "restart" | "cancel" | "reconcile"; remember?: boolean; outputs?: string[]; value: string };
+
 export type AgentChatRequest = {
+    designAction?: DesignAction;
     permissionMode?: AssistantPermissionMode;
     /** 本回合由哪个助手应答；缺省是内置导演。 */
     agentId?: string;
@@ -774,6 +764,8 @@ export async function streamAgentChat(
     signal?.throwIfAborted();
     const body: Record<string, unknown> = { canvasId, message, selectedNodeIds, permissionMode: assistantPermissionMode(request.permissionMode) };
     if (agentId) body.agentId = agentId;
+    if (agentId?.startsWith("od_")) body.schemaVersion = 1;
+    if (request.designAction) body.designAction = request.designAction;
     if (planMode) body.planMode = true;
     if (references.length) body.references = references;
     if (sessionId) body.sessionId = sessionId;

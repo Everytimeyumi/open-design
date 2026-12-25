@@ -323,10 +323,12 @@ def claim_continuation(conn, user_id, cont_id, data_dir=None, expected_revision=
         raw = json.dumps(canvas_projects.get_canvas_project(conn, user_id, row["canvas_id"])).encode()
         assets, tasks = assistant_turns.associated_references(raw)
         doc = json.loads(raw)
+        # 会话历史按毫秒展示。这里只提高业务轮次时间精度，租约计时仍沿用原格式。
+        created = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         rec = assistant_turns.Record(turn_id=row["turn_id"], user_id=user_id, canvas_id=row["canvas_id"],
                                      permission_mode=row["permission_mode"],
                                      revision_before=assistant_turns.document_revision(doc),
-                                     state=assistant_turns.STATE_OPEN, created_at=_now(),
+                                     state=assistant_turns.STATE_OPEN, created_at=created,
                                      selected_node_ids=selected, associated_asset_ids=assets,
                                      associated_task_ids=assistant_turns.unique_sorted(list(tasks) + list(ids)),
                                      document=raw, durable_session_id=row["session_id"])
@@ -550,7 +552,18 @@ def _inspect_task_targets(conn, task, expected_kind, primary_node_id, target_nod
         meta = nodes.get(node_id)
         if meta is None:
             return "target_changed"
-        if (meta.get("taskId") or "").strip() != task["id"]:
+        bound = (meta.get("taskId") or "").strip()
+        if not bound:
+            # 确认回执先提交，客户端收到后才逐节点持久化 taskId。
+            # 只短暂等待尚未绑定的节点，不接受其他任务的资源。
+            try:
+                created = datetime.fromisoformat(task.get("created_at") or "")
+                age = (datetime.now(timezone.utc) - created).total_seconds()
+            except (TypeError, ValueError, OverflowError):
+                age = None
+            if age is not None and 0 <= age < 30:
+                return "waiting"
+        if bound != task["id"]:
             return "target_changed"
     outcome, stored_by_index, ready, mismatch = _project_task(conn, task)
     if mismatch:

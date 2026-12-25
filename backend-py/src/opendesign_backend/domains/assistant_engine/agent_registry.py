@@ -112,6 +112,11 @@ class Agent:
     sort_order: int = 0
     created_at: str = ""
     updated_at: str = ""
+    design_version: tuple = ()
+    design_limits: tuple = ()
+    selectable_skill_ids: tuple = ()
+    use_project_memory: bool = True
+    design_vision: bool = False
 
     @property
     def kind(self):
@@ -128,7 +133,7 @@ class Agent:
     def public(self):
         return {"agentId": self.agent_id, "name": self.name, "description": self.description,
                 "persona": self.persona, "toolMode": self.tool_mode,
-                "toolIds": list(self.tool_ids), "skillIds": self.skill_ids,
+                "toolIds": list(self.tool_ids), "skillIds": self.selectable_skill_ids or self.skill_ids,
                 "modelKey": self.model_key, "teamMemberIds": list(self.team_member_ids),
                 "builtin": self.builtin, "enabled": self.enabled, "kind": self.kind,
                 "sortOrder": self.sort_order, "createdAt": self.created_at,
@@ -214,6 +219,11 @@ def get_agent(conn, user_id, agent_id):
 
 def require_agent(conn, user_id, agent_id, allow_disabled=False):
     agent = get_agent(conn, user_id, agent_id or BUILTIN_DIRECTOR_ID)
+    if agent is None and agent_id and agent_id.startswith("od_"):
+        from .design_profiles import entry_enabled, resolve, runtime_agent
+        if not entry_enabled(agent_id.startswith("od_team_")):
+            raise AgentError("agent_disabled", "设计入口已关闭，原有记录仍保留")
+        agent = runtime_agent(resolve(conn, user_id), agent_id)
     if agent is None:
         raise AgentError("unknown_agent", "助手不存在")
     if not agent.enabled and not allow_disabled:
@@ -490,7 +500,7 @@ def delete_agent(conn, user_id, agent_id):
 
 
 def skill_ids_for_turn(agent):
-    return None if agent.skill_all else set(agent.skill_ids)
+    return None if agent.skill_all else set(agent.selectable_skill_ids or agent.skill_ids)
 
 
 def participant_name(agent_id, role):
@@ -509,6 +519,9 @@ def turn_snapshot(conn, user_id, agent, members=None):
                          "toolMode": m.tool_mode, "toolIds": list(m.tool_ids),
                          "skillIds": m.skill_ids}
                         for m in members]}
+    if agent.design_version:
+        body.update(designVersion=list(agent.design_version), persona=agent.persona,
+                    limits=list(agent.design_limits), useProjectMemory=agent.use_project_memory)
     canonical = json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     body["snapshotHash"] = hashlib.sha256(canonical.encode()).hexdigest()
     return body

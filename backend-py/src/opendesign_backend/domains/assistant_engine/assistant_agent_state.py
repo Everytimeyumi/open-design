@@ -88,8 +88,9 @@ def record_turn(conn, session_id, user_id, canvas_id, turn_id, payload, request_
 def list_turns(conn, session_id, limit=0):
     """按时间升序返回轮次载荷（turns 顺序即提交顺序，updatedAt 取末条 createdAt）。"""
     ensure_tables(conn)
+    # 旧续跑时间截断到整秒。同秒使用首次留痕顺序，与恢复入口保持一致。
     sql = ("SELECT payload_json FROM assistant_turn_records WHERE session_id = ? "
-           "ORDER BY created_at ASC, rowid ASC")
+           "ORDER BY strftime('%s', created_at) ASC, rowid ASC")
     args = [session_id]
     if limit:
         sql += " LIMIT ?"
@@ -186,7 +187,8 @@ def save_state_for(conn, session_id, user_id, agent_id, state_blob, reply_id="",
 def load_state_for(conn, session_id, agent_id):
     if agent_id == "director":
         return load_state(conn, session_id)
-    return load_agent_context(conn, session_id, agent_id)
+    from .design_memory import usable_context
+    return usable_context(conn, session_id, agent_id, load_agent_context(conn, session_id, agent_id))
 
 
 def delete_agent_contexts(conn, session_id, agent_id=None):

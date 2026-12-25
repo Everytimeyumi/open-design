@@ -16,7 +16,9 @@ def _skill_lines(skills):
         if not skill_id:
             continue
         version = (item.get("versionId") or "").strip()
-        lines.append(f"- {skill_id}@{version}" if version else f"- {skill_id}")
+        digest = item.get("contentHash") or ""
+        label = f"{skill_id}@{version}" if version else skill_id
+        lines.append(f"- {label}" + (f" contentHash={digest}" if digest else ""))
     return lines
 
 
@@ -47,5 +49,5 @@ def render_user_text(message, skills=None, attachments=None):
         parts.append("本轮指定技能（按 pin 的版本使用，不要改用其它版本）：\n" + "\n".join(skill_lines))
     attachment_lines = _attachment_lines(attachments)
     if attachment_lines:
-        parts.append("本轮附加素材（归属已校验，可用工具读取）：\n" + "\n".join(attachment_lines))
+        parts.append("本轮附加素材（仅有文字引用，尚未提供像素或音视频观察）：\n" + "\n".join(attachment_lines))
     return "\n\n".join(part for part in parts if part)

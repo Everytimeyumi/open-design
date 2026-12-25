@@ -17,6 +17,7 @@ import {
 } from "@/services/api/assistant-agents";
 
 import { AssistantAgentCard } from "./agent-card";
+import { DesignTemplates } from "./design-templates";
 import { AgentEditorDrawer, type AgentEditorSeed } from "./agent-editor-drawer";
 import "./assistants.css";
 
@@ -171,6 +172,7 @@ export default function AssistantsPage() {
                 description="为不同任务准备不同助手，也可以组队协作。"
                 actions={(
                     <>
+                        <DesignTemplates profiles={optionsQuery.data?.designProfiles ?? []} refresh={optionsQuery.refetch} />
                         <Button icon={<Users className="size-3.5" />} onClick={() => openNew(true)}>组建团队</Button>
                         <Button type="primary" icon={<Plus className="size-3.5" />} onClick={() => openNew()}>新建助手</Button>
                     </>

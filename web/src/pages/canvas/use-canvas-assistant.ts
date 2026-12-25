@@ -1,3 +1,6 @@
+import { DEFAULT_AGENT_ID, useAssistantSessions } from "./use-assistant-sessions";
+import { buildAssistantApprovals, dismissedApprovalKey, dismissedProposalKey, settledTurnFromStream, type AssistantApproval } from "./canvas-assistant-projection";
+export { buildAssistantApprovals, dismissedApprovalKey, dismissedProposalKey, type AssistantApproval } from "./canvas-assistant-projection";
 import { Grid } from "antd";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
@@ -10,16 +13,13 @@ import { flushModelConfig, getModelConfigPersistenceState } from "@/services/mod
 import { workspaceCapabilities } from "@/services/workspace-mode";
 import { saveCanvasForAssistant } from "@/services/assistant-canvas-save";
 import {
-    activateAssistantSession,
-    agentAssistantFailureText,
     assistantPermissionMode,
     AgentTurnFailedError,
     AgentChatNotAdmittedError,
     AgentStreamDetachedError,
     cancelAgentChat,
-    confirmAssistantScriptProposal,
     createAssistantSession,
-    deleteAssistantSession,
+    confirmAssistantScriptProposal,
     getAgentHostStatus,
     getAssistantHistory,
     listAssistantSessions,
@@ -28,6 +28,7 @@ import {
     steerAgentChat,
     undoAssistantTurn,
     type AgentChatReference,
+    type DesignAction,
     type AssistantAttachment,
     type AssistantScriptProposal,
     type AssistantSkillSelection,
@@ -35,13 +36,10 @@ import {
     type AssistantConfirmRequest,
     type AssistantQuestionRequest,
     type AgentHostStatus,
-    type AssistantTurn,
     type AssistantGenerationProposal,
-    type AssistantDelegation,
-    type AssistantReasoningSegment,
     type AgentTurnEnd,
 } from "@/services/api/agent-assistant";
-import { listAssistantAgents, type AssistantAgent } from "@/services/api/assistant-agents";
+import { listCanvasAssistants, type AssistantAgent } from "@/services/api/assistant-agents";
 import { assistantChangedNodeIds, assistantHistoryCanvasRefreshes, assistantLifecycleText } from "./canvas-assistant-copy";
 import { waitForAssistant } from "./assistant-readiness";
 import {
@@ -77,78 +75,7 @@ const OPEN_STORAGE_KEY = "canvas:assistant-open";
 const WIDTH_STORAGE_KEY = "canvas:assistant-width";
 const PERMISSION_STORAGE_KEY = "canvas:assistant-permission";
 const AGENT_STORAGE_KEY = "canvas:assistant-agent";
-const DIRECTOR_AGENT_ID = "director";
 const PROPOSAL_MEMORY = 200;
-
-/** 已决定过的提议只记一个键：同意用 proposalId，谢绝加后缀，两种结果不会互相冒充。 */
-export function dismissedProposalKey(proposalId: string) {
-    return `${proposalId}:skipped`;
-}
-
-/** 审批弹窗里「取消」只记 dismissed：不写 :skipped，卡片仍可再次打开审阅。 */
-export function dismissedApprovalKey(proposalId: string) {
-    return `${proposalId}:dismissed`;
-}
-
-/** 待用户确认的一项：生成提案或脚本提案。 */
-export type AssistantApproval = {
-    key: string;
-    kind: "generation" | "script";
-    turnId: string;
-    canvasId: string;
-    sessionId: string;
-    proposal: AssistantGenerationProposal | AssistantScriptProposal;
-    alwaysAllowSession?: boolean;
-};
-
-/**
- * 从一回合的提案里挑出还需要用户确认的项。
- *
- * 已处理过、已谢绝、已完成或没有落地目标的提案都不再入队；
- * 顺序与提案顺序一致，用户按出现顺序逐条确认。
- */
-export function buildAssistantApprovals(input: {
-    canvasId: string;
-    sessionId: string;
-    turnId: string;
-    proposals?: AssistantGenerationProposal[];
-    scriptProposals?: AssistantScriptProposal[];
-    handled?: ReadonlySet<string>;
-}): AssistantApproval[] {
-    const handled = input.handled ?? new Set<string>();
-    const items: AssistantApproval[] = [];
-    (input.proposals ?? []).forEach((proposal) => {
-        if (!proposal?.proposalId) return;
-        if (proposal.status && proposal.status !== "pending") return;
-        if (handled.has(proposal.proposalId)
-            || handled.has(dismissedProposalKey(proposal.proposalId))
-            || handled.has(dismissedApprovalKey(proposal.proposalId))) return;
-        if (!proposal.nodeIds?.length) return;
-        items.push({
-            key: `${input.canvasId}:${input.sessionId}:${input.turnId}:${proposal.proposalId}`,
-            kind: "generation",
-            turnId: input.turnId,
-            canvasId: input.canvasId,
-            sessionId: input.sessionId,
-            proposal,
-        });
-    });
-    (input.scriptProposals ?? []).forEach((proposal, index) => {
-        if (!proposal?.proposalId) return;
-        if (proposal.status && proposal.status !== "pending") return;
-        if (handled.has(proposal.proposalId) || handled.has(dismissedApprovalKey(proposal.proposalId))) return;
-        items.push({
-            key: `${input.canvasId}:${input.sessionId}:${input.turnId}:script:${index}`,
-            kind: "script",
-            turnId: input.turnId,
-            canvasId: input.canvasId,
-            sessionId: input.sessionId,
-            proposal,
-            alwaysAllowSession: false,
-        });
-    });
-    return items;
-}
 
 export type CanvasRightPanel = "assistant" | "versions" | null;
 
@@ -164,55 +91,6 @@ export function resolveCanvasRightPanel(assistantOpen: boolean, versionsOpen: bo
 export function clampAssistantWidth(width: number) {
     if (!Number.isFinite(width)) return ASSISTANT_DEFAULT_WIDTH;
     return Math.min(ASSISTANT_MAX_WIDTH, Math.max(ASSISTANT_MIN_WIDTH, Math.round(width)));
-}
-
-type SettledTurnInput = {
-    canvasId: string;
-    userText: string;
-    selectedNodeIds: string[];
-    attachments: AssistantAttachment[];
-    skills: AssistantSkillSelection[];
-    planMode?: boolean;
-    agentId?: string | null;
-    delegations: AssistantDelegation[];
-    reasoning: AssistantReasoningSegment[];
-    supplements: CanvasRun["supplements"];
-};
-
-/** 流内 turn_end 是回合终态：发送、回答与确认三条流共用同一套投影，界面不必等历史重读才有结果。 */
-function settledTurnFromStream(end: AgentTurnEnd, input: SettledTurnInput): AssistantTurn {
-    const accepted = input.supplements.filter((item) => item.status === "accepted");
-    return {
-        turnId: end.turnId || `${input.canvasId}:${Date.now()}`,
-        continuationId: end.continuationId,
-        permissionMode: assistantPermissionMode(end.permissionMode),
-        planMode: end.planMode ?? input.planMode ?? undefined,
-        agentId: end.agentId ?? input.agentId ?? undefined,
-        agentName: end.agentName,
-        agentKind: end.agentKind,
-        delegations: (end.delegations ?? input.delegations).map((item) => (item.status === "running" ? { ...item, status: "cancelled" as const } : item)),
-        userText: input.userText,
-        selectedNodeIds: input.selectedNodeIds,
-        reply: typeof end.reply === "string" ? end.reply : "",
-        toolCalls: end.toolCalls || [],
-        // 宿主终态是权威值（含空数组）：照它替换，清掉流里可能已经过期的旧内容。
-        // 只有字段确实缺失（旧记录、旧宿主）才退回流里已收到的片段，且这一轮已结束，不再有「正在思考」。
-        reasoning: end.reasoning === undefined ? input.reasoning.map((segment) => ({ ...segment, status: "done" as const })) : end.reasoning,
-        change: end.change ?? null,
-        proposals: end.proposals || [],
-        scriptProposals: end.scriptProposals || [],
-        proposalsInvalidated: end.proposalsInvalidated,
-        outputs: end.outputs || [],
-        plan: end.plan ?? null,
-        error: end.error ? agentAssistantFailureText(end.errorReason ?? undefined, "这一轮没有全部完成，请核对已经落地的改动。") : null,
-        errorReason: end.errorReason,
-        cancelled: Boolean(end.cancelled),
-        supplements: end.supplements || accepted.map((item) => item.text),
-        attachments: end.attachments || input.attachments,
-        skills: end.skills || input.skills,
-        supplementInputs: end.supplementInputs || accepted.map((item) => ({ message: item.text, attachments: item.attachments, skills: item.skills })),
-        createdAt: new Date().toISOString(),
-    };
 }
 
 type Options = {
@@ -249,7 +127,7 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
     const [agents, setAgents] = useState<AssistantAgent[]>([]);
     const [agentsLoading, setAgentsLoading] = useState(false);
     const [agentsError, setAgentsError] = useState(false);
-    const [preferredAgentId, setPreferredAgentIdState] = useState(() => scopedLocalStorage.getItem(AGENT_STORAGE_KEY) || DIRECTOR_AGENT_ID);
+    const [preferredAgentId, setPreferredAgentIdState] = useState(() => scopedLocalStorage.getItem(AGENT_STORAGE_KEY) || DEFAULT_AGENT_ID);
     const runsRef = useRef<Map<string, CanvasRun>>(new Map());
     const observedInterruptions = useRef(new Set<string>());
     const openRef = useRef(open);
@@ -278,7 +156,7 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
         setWidthState(readStoredWidth());
         setHandledProposals(readStoredProposals());
         setPreferredPermissionMode(assistantPermissionMode(scopedLocalStorage.getItem(PERMISSION_STORAGE_KEY)));
-        setPreferredAgentIdState(scopedLocalStorage.getItem(AGENT_STORAGE_KEY) || DIRECTOR_AGENT_ID);
+        setPreferredAgentIdState(scopedLocalStorage.getItem(AGENT_STORAGE_KEY) || DEFAULT_AGENT_ID);
         setRunningScriptProposalIds(new Set());
         setScriptProposalFeedback({});
         setApprovalQueue([]);
@@ -341,7 +219,7 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
         setAgentsLoading(true);
         setAgentsError(false);
         try {
-            const list = await listAssistantAgents();
+            const list = await listCanvasAssistants();
             // 后端返回形状异常时按空清单处理：助手面板不能因此整页崩掉。
             setAgents(Array.isArray(list) ? list : []);
             setAgentsError(false);
@@ -366,15 +244,7 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
         setPreferredAgentIdState(agentId);
     }, []);
 
-    // 选中的助手被删除或停用后就近落到导演；清单里没有导演则落到第一个可用助手。
-    useEffect(() => {
-        if (!agents.length) return;
-        if (agents.some((agent) => agent.agentId === preferredAgentId && agent.enabled)) return;
-        const fallback = agents.find((agent) => agent.agentId === DIRECTOR_AGENT_ID && agent.enabled)
-            ?? agents.find((agent) => agent.enabled);
-        if (fallback) setAgentId(fallback.agentId);
-    }, [agents, preferredAgentId, setAgentId]);
-
+    // 停用、回退或历史身份缺失时保留原选择，避免静默换成权限更大的助手。
     useEffect(() => {
         return () => {
             for (const [key, run] of runsRef.current) {
@@ -451,6 +321,10 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
             run.pausedTurnReason = history.pausedTurnReason ?? null;
             run.pausedStatusKey = run.pausedTurnReason ? statusKeyAtRequest : null;
             run.turns = [...history.turns, ...recent];
+            if ((!previousLoaded || !sameSession) && activeCanvasRef.current === targetCanvas) {
+                const saved = history.active?.agentId ?? history.turns.at(-1)?.agentId;
+                if (saved) setPreferredAgentIdState(saved);
+            }
             if (previousLoaded && sameSession) {
                 for (const refresh of assistantHistoryCanvasRefreshes(previousTurns, history.turns, targetCanvas)) {
                     onCanvasChangedRef.current?.(refresh.canvasId, refresh.nodeIds);
@@ -540,12 +414,10 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
         const wanted = preferredAgentRef.current;
         if (!list.length) return wanted || null;
         return list.find((agent) => agent.agentId === wanted && agent.enabled)?.agentId
-            ?? list.find((agent) => agent.agentId === DIRECTOR_AGENT_ID && agent.enabled)?.agentId
-            ?? list.find((agent) => agent.enabled)?.agentId
             ?? null;
     }, []);
 
-    const send = useCallback(async (text: string, selectedNodeIds: string[], references: AgentChatReference[] = [], input: { attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[]; permissionMode?: AssistantPermissionMode; agentId?: string; planMode?: boolean } = {}) => {
+    const send = useCallback(async (text: string, selectedNodeIds: string[], references: AgentChatReference[] = [], input: { attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[]; permissionMode?: AssistantPermissionMode; agentId?: string; planMode?: boolean; designAction?: DesignAction } = {}) => {
         const message = text.trim();
         if (!message && !input.attachments?.length) return;
         // 发送时冻结归属：此后即使用户切到别的画布，结果也只写回这条记录。
@@ -579,6 +451,11 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
         if (run.sessionBusy || run.supplementBusy) return;
         const permissionMode = assistantPermissionMode(input.permissionMode ?? preferredPermissionMode);
         const agentId = input.agentId ?? resolveSelectedAgentId();
+        if (!agentId) {
+            run.error = "当前助手不可用，请重新选择助手";
+            rerenderIfActive(targetCanvas);
+            return;
+        }
         const controller = new AbortController();
         run.pendingUserText = message;
         run.pendingContinuationId = null;
@@ -601,7 +478,7 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
         run.pausedTurnReason = null;
         run.pausedStatusKey = null;
         run.recovery = null;
-        run.lastSent = { text: message, selectedNodeIds: selectedSnapshot, references: referenceSnapshot, attachments, skills, permissionMode, agentId: agentId ?? undefined, planMode: input.planMode };
+        run.lastSent = { text: message, selectedNodeIds: selectedSnapshot, references: referenceSnapshot, attachments, skills, permissionMode, agentId: agentId ?? undefined, planMode: input.planMode, designAction: input.designAction };
         // A new identity per send: Stop names exactly this one, and a retry is a new request.
         const requestId = createClientId();
         run.requestId = requestId;
@@ -728,7 +605,7 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
                     } else onCanvasChangedRef.current?.(targetCanvas, assistantChangedNodeIds(turn.change));
                     rerenderIfActive(targetCanvas);
                 },
-            }, { signal: controller.signal, selectedNodeIds: selectedSnapshot, references: referenceSnapshot, sessionId: run.sessionId ?? undefined, requestId, attachments, skills, permissionMode, agentId: agentId ?? undefined, planMode: input.planMode });
+            }, { signal: controller.signal, selectedNodeIds: selectedSnapshot, references: referenceSnapshot, sessionId: run.sessionId ?? undefined, requestId, attachments, skills, permissionMode, agentId: agentId ?? undefined, planMode: input.planMode, designAction: input.designAction });
         } catch (streamError) {
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;
             if (controller.signal.aborted && !run.dispatched) {
@@ -818,7 +695,7 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
     const retryLast = useCallback(() => {
         const run = runFor(activeCanvasRef.current);
         if (!run.lastSent || run.dispatched) return;
-        void send(run.lastSent.text, run.lastSent.selectedNodeIds, run.lastSent.references, { attachments: run.lastSent.attachments, skills: run.lastSent.skills, permissionMode: run.lastSent.permissionMode, agentId: run.lastSent.agentId, planMode: run.lastSent.planMode });
+        void send(run.lastSent.text, run.lastSent.selectedNodeIds, run.lastSent.references, { attachments: run.lastSent.attachments, skills: run.lastSent.skills, permissionMode: run.lastSent.permissionMode, agentId: run.lastSent.agentId, planMode: run.lastSent.planMode, designAction: run.lastSent.designAction });
     }, [runFor, send]);
 
     const dismissError = useCallback(() => {
@@ -886,123 +763,10 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
         await loadHistory(targetCanvas);
     }, [isLiveRun, loadHistory, rerenderIfActive, runFor]);
 
-    const startNewSession = useCallback(async () => {
-        const originNamespace = namespaceRef.current;
-        const targetCanvas = activeCanvasRef.current;
-        const run = runFor(targetCanvas);
-        if (run.streaming || run.sessionBusy) return;
-        run.sessionBusy = true;
-        ++run.historyRequest;
-        rerenderIfActive(targetCanvas);
-        try {
-            const sessionId = await createAssistantSession(targetCanvas);
-            if (!isLiveRun(originNamespace, targetCanvas, run)) return;
-            run.sessionId = sessionId;
-            run.recovery = null;
-            run.turns = [];
-            run.reasoning = [];
-            run.reasoningOpen = {};
-            run.plan = null;
-            run.error = null;
-            run.pendingUserText = null;
-            run.pendingContinuationId = null;
-            run.pendingQuestion = null;
-            run.pendingConfirm = null;
-            run.lastSent = null;
-            run.turnStatus = {};
-            run.historyLoaded = true;
-            run.historyError = null;
-            // 新对话开始：旧的待确认提案不再弹窗。
-            setApprovalQueue([]);
-            void loadHistory(targetCanvas);
-        } catch {
-            if (isLiveRun(originNamespace, targetCanvas, run)) run.error = "没能新建对话，当前对话仍然保留。请重试。";
-        } finally {
-            run.sessionBusy = false;
-            if (isLiveRun(originNamespace, targetCanvas, run)) rerenderIfActive(targetCanvas);
-        }
-    }, [isLiveRun, loadHistory, rerenderIfActive, runFor]);
-
-    const activateSession = useCallback(async (sessionId: string) => {
-        const originNamespace = namespaceRef.current;
-        const targetCanvas = activeCanvasRef.current;
-        const run = runFor(targetCanvas);
-        if (run.streaming || run.sessionBusy) return;
-        run.sessionBusy = true;
-        ++run.historyRequest;
-        rerenderIfActive(targetCanvas);
-        try {
-            const activated = await activateAssistantSession(targetCanvas, sessionId);
-            if (!activated || !isLiveRun(originNamespace, targetCanvas, run)) return;
-            // 切换对话：待确认的审批属于旧对话，不再弹窗。
-            setApprovalQueue([]);
-            // 激活成功但读取失败时阻止把旧显示当作新对话继续发送。
-            run.historyLoaded = false;
-            run.plan = null;
-            if (await loadHistory(targetCanvas, activated) && isLiveRun(originNamespace, targetCanvas, run)) {
-                run.recovery = null;
-                run.turnStatus = {};
-                run.reasoning = [];
-                run.reasoningOpen = {};
-                run.error = null;
-                run.lastSent = null;
-                run.pendingUserText = null;
-                run.pendingContinuationId = null;
-            }
-        } catch {
-            if (isLiveRun(originNamespace, targetCanvas, run)) run.error = "没能切换对话，当前对话仍然保留。请重试。";
-        } finally {
-            run.sessionBusy = false;
-            if (isLiveRun(originNamespace, targetCanvas, run)) rerenderIfActive(targetCanvas);
-        }
-    }, [isLiveRun, loadHistory, rerenderIfActive, runFor]);
-
-    const deleteSession = useCallback(async (sessionId: string) => {
-        const originNamespace = namespaceRef.current;
-        const targetCanvas = activeCanvasRef.current;
-        const run = runFor(targetCanvas);
-        if (run.streaming || run.sessionBusy || !sessionId) return false;
-        run.sessionBusy = true;
-        ++run.historyRequest;
-        rerenderIfActive(targetCanvas);
-        try {
-            const result = await deleteAssistantSession(targetCanvas, sessionId);
-            if (!isLiveRun(originNamespace, targetCanvas, run)) return false;
-            run.sessions = run.sessions.filter((item) => item.sessionId !== sessionId);
-            if (run.sessionId === sessionId) {
-                const nextSessionId = result?.currentSessionId ?? run.sessions[0]?.sessionId ?? null;
-                run.sessionId = nextSessionId;
-                // 被删掉的对话里的待确认提案不再弹窗。
-                setApprovalQueue([]);
-                run.recovery = null;
-                run.turns = [];
-                run.reasoning = [];
-                run.reasoningOpen = {};
-                run.plan = null;
-                run.error = null;
-                run.pendingUserText = null;
-                run.pendingContinuationId = null;
-                run.pendingQuestion = null;
-                run.pendingConfirm = null;
-                run.lastSent = null;
-                run.turnStatus = {};
-                if (nextSessionId) {
-                    run.historyLoaded = false;
-                    await loadHistory(targetCanvas, nextSessionId);
-                } else {
-                    run.historyLoaded = true;
-                    run.historyError = null;
-                }
-            }
-            return true;
-        } catch {
-            if (isLiveRun(originNamespace, targetCanvas, run)) run.error = "没能删除对话，当前对话仍然保留。请重试。";
-            return false;
-        } finally {
-            run.sessionBusy = false;
-            if (isLiveRun(originNamespace, targetCanvas, run)) rerenderIfActive(targetCanvas);
-        }
-    }, [isLiveRun, loadHistory, rerenderIfActive, runFor]);
+    const { startNewSession, activateSession, deleteSession } = useAssistantSessions({
+        namespaceRef, activeCanvasRef, runFor, isLiveRun, loadHistory, rerenderIfActive,
+        setPreferredAgentIdState, setApprovalQueue,
+    });
 
     const undoTurn = useCallback(async (turnId: string) => {
         const originNamespace = namespaceRef.current;

@@ -218,3 +218,17 @@ def test_history_state_guards(conn):
     assert assistant_turns.history_state(conn, uid, "other", "aa03") is None
     state = assistant_turns.history_state(conn, uid, "c1", "aa03")
     assert state["permissionMode"] == "canvas" and state["undone"] is False
+
+
+def test_legacy_continuation_same_second_keeps_submission_order(conn):
+    from opendesign_backend.domains.assistant_engine.assistant_chat import _last_turn_meta
+    uid = _uid(conn)
+    sid = st.create_session(conn, uid, "c1")
+    # 旧版续跑时间只精确到秒，来源回合却精确到毫秒。
+    for key, when in (("source", "2026-12-25T00:35:11.530Z"),
+                      ("auto", "2026-12-25T00:35:11.000Z"),
+                      ("earlier", "2026-12-25T00:35:10.900Z")):
+        extra = {"continuationId": key} if key == "auto" else {}
+        st.record_turn(conn, sid, uid, "c1", key, _payload(key, sid, key, createdAt=when, **extra))
+    assert [t["turnId"] for t in st.list_turns(conn, sid)] == ["earlier", "source", "auto"]
+    assert _last_turn_meta(conn, sid)["turnId"] == "auto"

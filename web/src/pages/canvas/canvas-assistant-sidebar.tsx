@@ -15,6 +15,7 @@ import { SkillInstallModal } from "@/pages/skills/skill-install-modal";
 import { AssistantPublicationEntry } from "@/pages/skills/assistant-publication-entry";
 import { Link, useNavigate } from "react-router";
 import { attachmentFromCanvasReference, attachmentRangeError, readAssistantInputDraft, saveAssistantInputDraft, uploadAssistantAttachment, type AssistantInputDraft } from "@/services/assistant-attachments";
+import { DesignStages } from "./design-stages";
 import { CanvasAssistantAttachments } from "./canvas-assistant-attachments";
 import { ASSISTANT_CONTINUE_PROMPT, ASSISTANT_CHECK_RESULTS_PROMPT, ASSISTANT_STARTER_PROMPTS, appendAssistantDraft, assistantSkillLabel, assistantStatusNotice, assistantVisibleReply } from "./canvas-assistant-copy";
 import { CanvasAssistantApprovalDialog } from "./canvas-assistant-approval-dialog";
@@ -398,6 +399,22 @@ export function CanvasAssistantSidebar(props: Props) {
                     <Button type="text" size="small" aria-label="关闭助手" icon={<X className="size-4" />} onClick={() => assistant.setOpen(false)} />
                 </Tooltip>
             </header>
+            {assistant.selectedAgent?.designInfo && (
+                <details className="max-h-44 shrink-0 overflow-auto break-words px-3 py-1 text-xs">
+                    <summary className="cursor-pointer">助手范围与交付示例</summary>
+                    <p>{assistant.selectedAgent.description}</p>
+                    <p>{assistant.selectedAgent.designInfo.boundary}</p>
+                    <p>示例 · {assistant.selectedAgent.designInfo.example}</p>
+                    <p>工具上限 · {assistant.selectedAgent.toolIds.join("、") || "仅咨询"}</p>
+                    <p>本轮已选 {attachedIds.length} 个节点、{attachments.length} 个附件。计划模式不写入，成员只读。</p>
+                    {assistant.selectedAgent.designInfo.firstModel && <p>团队首阶段模型 · {assistant.selectedAgent.designInfo.firstModel}</p>}
+                </details>
+            )}
+            {assistant.agentId.startsWith("od_team_") && (
+                <DesignStages selection={{ nodes: attachedIds, attachments, skills: selectedSkills }}
+                    onLocate={onLocateNodes} key={assistant.agentId + assistant.sessionId} assistant={assistant}
+                    disabled={composerDisabled || assistant.awaitingReceipt || questionPending || confirmPending || !!uploads.length || attachments.some((a) => !!attachmentRangeError(a))} />
+            )}
 
             {sidePanelEntries.length > 0 ? (
                 <div className="flex items-center gap-1 border-b border-[var(--border)] px-3 py-1.5 text-xs">
@@ -557,6 +574,7 @@ export function CanvasAssistantSidebar(props: Props) {
                 permissionMode={assistant.permissionMode}
                 permissionCeiling={agentPermissionCeiling(assistant.selectedAgent?.toolMode)}
                 teamAgent={assistant.selectedAgent?.kind === "team"}
+                fixedModel={assistant.selectedAgent?.designInfo ? assistant.selectedAgent.modelKey : undefined}
                 permissionLocked={assistant.permissionLocked}
                 onPermissionChange={assistant.setPermissionMode}
                 focusSignal={focusSignal}

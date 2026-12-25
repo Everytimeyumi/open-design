@@ -170,5 +170,437 @@
     "showcase_media": [],
     "added_count": 0,
     "extra_info": ""
+  },
+  {
+    "skill_id": "od-design-brief",
+    "skill_name": "设计简报",
+    "description": "从原始需求分离事实、假设、缺口",
+    "instruction": "# 设计简报\n\n从原始需求分离事实、假设、缺口。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n为通勤者做 LUMA 咖啡杯，保留名称。\n\n## 方法\n按任务逐项整理目标、受众、媒介、硬约束、交付清单。每项可追溯。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n假定用户已确认定价。\n\n## 输出模板\n- 输入与来源\n- 交付明细（目标、受众、媒介、硬约束、交付清单。每项可追溯）\n- 未决问题与复核结果\n\n## 检查\n每项约束都标明原话、已确认来源或待核实。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 500,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-canvas-layout",
+    "skill_name": "画布排布",
+    "description": "从选区、已有边界和交付顺序规划节点",
+    "instruction": "# 画布排布\n\n从选区、已有边界和交付顺序规划节点。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n旧海报右边界为 900，新建两张卡。\n\n## 方法\n按任务逐项整理节点与关系清单、位置及回读计划。不得压住原内容。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n把新卡放在旧卡上方遮挡。\n\n## 输出模板\n- 输入与来源\n- 交付明细（节点与关系清单、位置及回读计划。不得压住原内容）\n- 未决问题与复核结果\n\n## 检查\n逐对比较矩形，交叠面积必须为零。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 499,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-concept-routes",
+    "skill_name": "创意方向",
+    "description": "以主题、视觉隐喻、构图探索方向",
+    "instruction": "# 创意方向\n\n以主题、视觉隐喻、构图探索方向。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n早高峰咖啡海报需要两种表达。\n\n## 方法\n按任务逐项整理方向差异、适用性和代价。不能仅换颜色。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n同一构图切换色相。\n\n## 输出模板\n- 输入与来源\n- 交付明细（方向差异、适用性和代价。不能仅换颜色）\n- 未决问题与复核结果\n\n## 检查\n方向之间至少一项构图或隐喻不同。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 498,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-positioning",
+    "skill_name": "品牌定位",
+    "description": "将目标人群、场景、事实映射到价值主张",
+    "instruction": "# 品牌定位\n\n将目标人群、场景、事实映射到价值主张。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n面向早班通勤者的小店。\n\n## 方法\n按任务逐项整理定位、理由和待证假设。未经研究不得声称市场结论。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n声称全城销量第一。\n\n## 输出模板\n- 输入与来源\n- 交付明细（定位、理由和待证假设。未经研究不得声称市场结论）\n- 未决问题与复核结果\n\n## 检查\n每个事实对应来源，无来源归为假设。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 497,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-copy-hierarchy",
+    "skill_name": "文案层级",
+    "description": "按版位、语气和字数拆分信息",
+    "instruction": "# 文案层级\n\n按版位、语气和字数拆分信息。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n杯身标题上限八字，保留 LUMA。\n\n## 方法\n按任务逐项整理标题、正文、行动语及字数，事实逐项有来源。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n新增未经证实的功效。\n\n## 输出模板\n- 输入与来源\n- 交付明细（标题、正文、行动语及字数，事实逐项有来源）\n- 未决问题与复核结果\n\n## 检查\n逐版统计可见字符并对照字数限制。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 496,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-identity",
+    "skill_name": "标志规范",
+    "description": "从名称、个性和应用尺寸推导标志",
+    "instruction": "# 标志规范\n\n从名称、个性和应用尺寸推导标志。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n杯身单色印刷，标志宽 18 毫米。\n\n## 方法\n按任务逐项整理构造、组合、安全区、反白和缩小测试。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n只给全彩效果图。\n\n## 输出模板\n- 输入与来源\n- 交付明细（构造、组合、安全区、反白和缩小测试）\n- 未决问题与复核结果\n\n## 检查\n逐项列出安全区、最小尺寸、反白和单色版本。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 495,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-palette",
+    "skill_name": "语义配色",
+    "description": "从参考与用途定义语义色",
+    "instruction": "# 语义配色\n\n从参考与用途定义语义色。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n米色纸杯搭配深绿色字。\n\n## 方法\n按任务逐项整理色值、用途、背景搭配及禁用组合，明示未实测项。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n只给颜色名称。\n\n## 输出模板\n- 输入与来源\n- 交付明细（色值、用途、背景搭配及禁用组合，明示未实测项）\n- 未决问题与复核结果\n\n## 检查\n每个前景色都指定色值、背景和使用位置。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 494,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-type-grid",
+    "skill_name": "字体与网格",
+    "description": "由画幅、文字量和阅读顺序建立版式",
+    "instruction": "# 字体与网格\n\n由画幅、文字量和阅读顺序建立版式。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n竖版海报含标题、日期和地址。\n\n## 方法\n按任务逐项整理字级、网格、边距、换行与溢出检查。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n靠缩小全部文字消除溢出。\n\n## 输出模板\n- 输入与来源\n- 交付明细（字级、网格、边距、换行与溢出检查）\n- 未决问题与复核结果\n\n## 检查\n每段文字的边界都在版心内。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 493,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-key-visual",
+    "skill_name": "主视觉",
+    "description": "从视觉焦点和传播场景建立主视觉",
+    "instruction": "# 主视觉\n\n从视觉焦点和传播场景建立主视觉。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n咖啡杯居中，右上留出活动日期。\n\n## 方法\n按任务逐项整理主次、光色、材质、留白与裁切锚点。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n让装饰挡住日期。\n\n## 输出模板\n- 输入与来源\n- 交付明细（主次、光色、材质、留白与裁切锚点）\n- 未决问题与复核结果\n\n## 检查\n核对裁切框包含主体锚点且文字区无重叠。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 492,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-image-spec",
+    "skill_name": "图像规格",
+    "description": "将已批准设计翻译成模型参数与提示词",
+    "instruction": "# 图像规格\n\n将已批准设计翻译成模型参数与提示词。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n批准方向为晨光，画幅 4 比 5。\n\n## 方法\n按任务逐项整理主体、约束、参考 ID、画幅、避免项。只使用模型支持的参数。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n编造模型参数。\n\n## 输出模板\n- 输入与来源\n- 交付明细（主体、约束、参考 ID、画幅、避免项。只使用模型支持的参数）\n- 未决问题与复核结果\n\n## 检查\n参数键必须是可用模型声明的子集。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 491,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-user-flow",
+    "skill_name": "任务流程",
+    "description": "从用户任务拆解路径及异常",
+    "instruction": "# 任务流程\n\n从用户任务拆解路径及异常。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n管理员邀请成员，可能重复邀请。\n\n## 方法\n按任务逐项整理入口、步骤、状态转换、失败恢复与出口，无死路。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n失败后只能退出。\n\n## 输出模板\n- 输入与来源\n- 交付明细（入口、步骤、状态转换、失败恢复与出口，无死路）\n- 未决问题与复核结果\n\n## 检查\n每个错误状态都有恢复或退出路径。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 490,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-wireframe",
+    "skill_name": "线框设计",
+    "description": "从内容优先级和路径拆解页面",
+    "instruction": "# 线框设计\n\n从内容优先级和路径拆解页面。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n在 320 像素宽屏上填写邀请信息。\n\n## 方法\n按任务逐项整理区块、动作、状态、窄屏优先级，关键任务不丢失。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n窄屏隐藏提交按钮。\n\n## 输出模板\n- 输入与来源\n- 交付明细（区块、动作、状态、窄屏优先级，关键任务不丢失）\n- 未决问题与复核结果\n\n## 检查\n对每种宽度核对主要动作可达。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 489,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-ui-system",
+    "skill_name": "界面系统",
+    "description": "从页面重复元素提取语义变量和组件",
+    "instruction": "# 界面系统\n\n从页面重复元素提取语义变量和组件。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n输入框有默认、焦点和错误三态。\n\n## 方法\n按任务逐项整理颜色、字号、间距、变体及状态映射，引用可解析。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n每屏随意命名颜色。\n\n## 输出模板\n- 输入与来源\n- 交付明细（颜色、字号、间距、变体及状态映射，引用可解析）\n- 未决问题与复核结果\n\n## 检查\n每个组件引用的变量都能在清单中查到。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 488,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-usability-review",
+    "skill_name": "可用性评审",
+    "description": "对关键任务核验可读性、焦点和错误恢复",
+    "instruction": "# 可用性评审\n\n对关键任务核验可读性、焦点和错误恢复。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n键盘操作邀请弹窗。\n\n## 方法\n按任务逐项整理可复查位置、影响和修复办法，区分实测与推测。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n凭静态图宣称焦点正确。\n\n## 输出模板\n- 输入与来源\n- 交付明细（可复查位置、影响和修复办法，区分实测与推测）\n- 未决问题与复核结果\n\n## 检查\n标明每条发现是实测还是推测。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 487,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-illustration",
+    "skill_name": "插画分层",
+    "description": "用叙事焦点组织轮廓、层次、笔触",
+    "instruction": "# 插画分层\n\n用叙事焦点组织轮廓、层次、笔触。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n清晨街角，咖啡杯是焦点。\n\n## 方法\n按任务逐项整理草图描述、前中后景、笔触和系列规则。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n前景遮住杯身。\n\n## 输出模板\n- 输入与来源\n- 交付明细（草图描述、前中后景、笔触和系列规则）\n- 未决问题与复核结果\n\n## 检查\n输入主体在层级表中有唯一主层。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 486,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-character-sheet",
+    "skill_name": "角色设定",
+    "description": "从角色设定与参考建立不变量",
+    "instruction": "# 角色设定\n\n从角色设定与参考建立不变量。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n原创信使右肩有红色徽章。\n\n## 方法\n按任务逐项整理比例、形体标志、色卡、转面与表情差异表。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n背面视图徽章换肩。\n\n## 输出模板\n- 输入与来源\n- 交付明细（比例、形体标志、色卡、转面与表情差异表）\n- 未决问题与复核结果\n\n## 检查\n逐视图比对左右侧与色卡编号。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 485,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-product-form",
+    "skill_name": "产品形态",
+    "description": "从用途、比例与材料拆解实体产品",
+    "instruction": "# 产品形态\n\n从用途、比例与材料拆解实体产品。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n随身杯单手开盖。\n\n## 方法\n按任务逐项整理外形、部件、颜色材料表面处理、视图和待实测项。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n把效果图写成已验证防漏。\n\n## 输出模板\n- 输入与来源\n- 交付明细（外形、部件、颜色材料表面处理、视图和待实测项）\n- 未决问题与复核结果\n\n## 检查\n所有材料与尺寸标注已知、建议或待测。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 484,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-spatial-zones",
+    "skill_name": "空间分区",
+    "description": "按场地信息与人流划分空间",
+    "instruction": "# 空间分区\n\n按场地信息与人流划分空间。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n小店入口、排队和取餐共用走廊。\n\n## 方法\n按任务逐项整理分区、动线、视线、照明和未知尺寸。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n未知尺寸时保证通行宽度。\n\n## 输出模板\n- 输入与来源\n- 交付明细（分区、动线、视线、照明和未知尺寸）\n- 未决问题与复核结果\n\n## 检查\n逐段列出入口至出口相邻区域。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 483,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-film-treatment",
+    "skill_name": "影像处理",
+    "description": "把脚本转换为节奏和影像规则",
+    "instruction": "# 影像处理\n\n把脚本转换为节奏和影像规则。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n十五秒新品短片，结尾三秒展示名称。\n\n## 方法\n按任务逐项整理段落时长、情绪、表演、声画意图与转折。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n脚本总长超过十五秒。\n\n## 输出模板\n- 输入与来源\n- 交付明细（段落时长、情绪、表演、声画意图与转折）\n- 未决问题与复核结果\n\n## 检查\n各段时长之和等于目标时长。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 482,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-shot-list",
+    "skill_name": "镜头清单",
+    "description": "把节拍拆成镜头与连接关系",
+    "instruction": "# 镜头清单\n\n把节拍拆成镜头与连接关系。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n开场三秒，特写两秒。\n\n## 方法\n按任务逐项整理镜号、时长、动作、机位、首尾状态，合计时长可校验。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n相邻镜头道具位置无故改变。\n\n## 输出模板\n- 输入与来源\n- 交付明细（镜号、时长、动作、机位、首尾状态，合计时长可校验）\n- 未决问题与复核结果\n\n## 检查\n镜号唯一且时长合计五秒，其他任务按简报总长检查。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 481,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-continuity",
+    "skill_name": "连续性",
+    "description": "比较相邻镜头或系列画面中的固定元素",
+    "instruction": "# 连续性\n\n比较相邻镜头或系列画面中的固定元素。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n两个镜头的杯盖颜色不同。\n\n## 方法\n按任务逐项整理差异、证据、修复范围。没有实际画面时仅比设定。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n没看过成片就声称画面一致。\n\n## 输出模板\n- 输入与来源\n- 交付明细（差异、证据、修复范围。没有实际画面时仅比设定）\n- 未决问题与复核结果\n\n## 检查\n每个差异都引用一对版本和证据类型。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 480,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-design-review",
+    "skill_name": "设计评审",
+    "description": "对照需求、规范和成果逐条检查",
+    "instruction": "# 设计评审\n\n对照需求、规范和成果逐条检查。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n比较杯身与海报的标志版本。\n\n## 方法\n按任务逐项整理位置、证据、严重性、修改人、复验条件及未知项。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n只写整体不错。\n\n## 输出模板\n- 输入与来源\n- 交付明细（位置、证据、严重性、修改人、复验条件及未知项）\n- 未决问题与复核结果\n\n## 检查\n每条阻塞问题都指向位置、负责人和复验条件。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 479,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-channel-adapt",
+    "skill_name": "渠道适配",
+    "description": "从主稿与渠道尺寸重排跨版位物料",
+    "instruction": "# 渠道适配\n\n从主稿与渠道尺寸重排跨版位物料。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n方形主稿转换为竖屏海报。\n\n## 方法\n按任务逐项整理每版尺寸、保留区、裁切与文案差异，不能只拉伸。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n非等比拉伸标志。\n\n## 输出模板\n- 输入与来源\n- 交付明细（每版尺寸、保留区、裁切与文案差异，不能只拉伸）\n- 未决问题与复核结果\n\n## 检查\n对照各版标志宽高比与保留区。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 478,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
+  },
+  {
+    "skill_id": "od-pack-application",
+    "skill_name": "包装应用",
+    "description": "把品牌资产映射到包装可见面",
+    "instruction": "# 包装应用\n\n把品牌资产映射到包装可见面。先核对用户已经确认的目标和可引用资料。缺关键输入时列出问题，保留已有决定。\n\n## 输入示例\n杯身正面标志，背面说明。\n\n## 方法\n按任务逐项整理正侧背信息与效果示意，区分展示稿和刀模生产稿。区分可查事实、设计建议和待验证项。修改既有方案时标明受影响的版本与保留项。\n\n## 反例\n把展示图当作印刷刀模。\n\n## 输出模板\n- 输入与来源\n- 交付明细（正侧背信息与效果示意，区分展示稿和刀模生产稿）\n- 未决问题与复核结果\n\n## 检查\n每项必备信息都有承载面且生产状态明确。不满足时指出具体缺项，不宣称已交付。",
+    "status": 1,
+    "create_time": 1798070400000,
+    "update_time": 1798070400000,
+    "source": 3,
+    "tag": "others",
+    "sort_weight": 477,
+    "is_private": false,
+    "owner_uid": "opendesign",
+    "effective_user": {
+      "name": "openDesign"
+    },
+    "default_added": false
   }
 ]

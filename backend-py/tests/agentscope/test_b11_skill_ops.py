@@ -73,3 +73,35 @@ def test_skill_get_requires_id(conn):
 def test_skill_get_missing_skill(conn):
     with pytest.raises(OperationError):
         _get(conn, _uid(conn), {"skillId": "nonexistent-skill"})
+
+def test_pinned_skill_reads_own_package(conn, tmp_path):
+    from opendesign_backend.domains import skills
+    from opendesign_backend.domains.skill.archive import encode_skill_archive
+
+    uid = _uid(conn)
+    req = {"skillName": "测试技能", "description": "简介", "tag": "drama",
+           "instruction": "# 测试技能\n\n第一版。\n"}
+    first = skills.create_skill(conn, str(tmp_path), uid, req)
+    key = first["skillId"]
+    version, digest = conn.execute(
+        "SELECT current_version_id, content_hash FROM skills WHERE id=?", (key,)).fetchone()
+    skills.update_skill(conn, str(tmp_path), uid, key, {**req, "instruction": "# 测试技能\n\n第二版。\n"})
+    registry = build_ops_registry(str(tmp_path))
+
+    def read(**extra):
+        params = {"skillId": key, "versionId": version, "contentHash": digest, **extra}
+        req = Request(user_id=uid, op="skill.get", params=json.dumps(params).encode(), caller=manual_caller())
+        return registry.execute(req, conn, lambda c: CanvasDomain(c)).result
+
+    assert "第一版" in read()["instruction"]
+    assert read(contentHash="")["contentHash"] == digest
+    for changes in [{"versionId": "missing"}, {"contentHash": "wrong"}, {"versionId": ""}]:
+        with pytest.raises(OperationError):
+            read(**changes)
+    path = tmp_path / "skill-packages" / key / (version + ".zip")
+    path.write_bytes(encode_skill_archive({"SKILL.md": b"# Altered\n\nBody\n"}))
+    with pytest.raises(OperationError):
+        read()
+    path.rename(path.with_suffix(".missing"))
+    with pytest.raises(OperationError):
+        read()

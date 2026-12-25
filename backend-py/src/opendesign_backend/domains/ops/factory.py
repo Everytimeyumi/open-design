@@ -41,7 +41,7 @@ def build_ops_registry(data_dir=None) -> Registry:
     from ..task.wait_ops import register_task_wait_op
     register_task_wait_op(registry)
     from ..skill.ops import register_skill_ops
-    register_skill_ops(registry)
+    register_skill_ops(registry, data_dir)
     from ..canvas.ops_nodes import register_canvas_node_ops
     register_canvas_node_ops(registry)
     from .external_undo import register_external_write_undo_op

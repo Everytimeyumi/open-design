@@ -276,6 +276,9 @@ def build_ops_tools(registry: Registry, conn, user_id, session_id, turn_id, scop
                 started = time.monotonic()
                 log = _TOOL_LOGS.setdefault(turn_id, [])
                 try:
+                    # 新模板按实际执行逐步扣减，包括成员的静默调用和新建节点的分批写入。
+                    if getattr(scope, "budget", None) is not None:
+                        scope.budget.spend_tool_step()
                     result = registry.execute(req, conn, lambda c: _binder(c), turn_guard=turn_guard)
                 except Exception as err:
                     entry = {"tool": op_name, "args": kwargs, "isError": True,

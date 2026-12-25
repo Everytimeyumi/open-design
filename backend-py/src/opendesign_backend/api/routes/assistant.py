@@ -244,7 +244,7 @@ def register(app, ctx):
             admission.check_selected_nodes(
                 payload, assistant_chat_domain._read_canvas(conn, user_id, payload["canvasId"]))
             admission.validate_attachment_media(conn, user_id, payload["canvasId"], payload["attachments"])
-            admission.validate_agent_skills(conn, user_id, payload["skills"])
+            payload["skills"] = admission.validate_agent_skills(conn, user_id, payload["skills"])
             try:
                 agent = agent_registry.require_agent(conn, user_id, payload["agentId"])
             except agent_registry.AgentError as e:

@@ -367,10 +367,10 @@ export function appendAssistantDraft(draft: string, prompt: string) {
 }
 
 export const ASSISTANT_STARTER_PROMPTS = [
-    "把剧本拆成分镜草案",
-    "给选中的镜头补充景别和情绪",
-    "整理画布并按顺序连线",
-    "检查哪些镜头还缺参考图",
+    "给品牌海报提两个设计方向",
+    "精简选中的文本标题",
+    "梳理邀请成员的异常状态",
+    "检查方案与简报有哪些差异",
 ];
 
 const ASSISTANT_TOOL_ACTIVITY: Record<string, [string, string]> = {

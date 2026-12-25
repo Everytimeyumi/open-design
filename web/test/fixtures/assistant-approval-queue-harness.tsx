@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import { DesignTemplates } from "@/pages/assistants/design-templates";
 import { MemoryRouter } from "react-router";
 import { App } from "antd";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -19,10 +20,34 @@ function Harness() {
         },
     });
     return <App><div style={{ height: "100vh", display: "flex" }}>
-        <CanvasAssistantSidebar assistant={assistant} canvasTitle="审批弹窗测试" dockable readOnly={false} selectedNodeIds={[]} references={[]}
-            onLocateNodes={() => {}}
+        <CanvasAssistantSidebar assistant={assistant} canvasTitle="审批弹窗测试" dockable readOnly={false} selectedNodeIds={location.search === "?design" ? ["poster"] : []} references={[]}
+            onLocateNodes={(ids) => { (window as any).__located = ids; }}
             onRunProposal={(proposal) => { (window as any).__approvedProposal = proposal.proposalId; }}
             onOpenModelSettings={() => {}} />
     </div></App>;
 }
-createRoot(document.getElementById("root")!).render(<MemoryRouter><QueryClientProvider client={appQueryClient}><Harness /></QueryClientProvider></MemoryRouter>);
+function Templates() {
+    const roster = location.search === "?roster";
+    const people = [
+        ["od_creative", "创意总监"], ["od_graphic", "平面设计师"], ["od_copy", "文案设计师"],
+    ].map(([id, name]) => ({ id, name, kind: "agent" as const, version: 1, revision: 0, enabled: true,
+        conflict: false, inputs: "简报", prompt: "核对", example: "海报", candidateOps: [], unavailable: [] }));
+    return <App><DesignTemplates refresh={async () => {}} profiles={[{
+        id: "od_team_brand", name: "品牌设计团队", kind: "team", version: 1, revision: 2,
+        ...(roster ? { private: true, lead: "od_creative", slots: people.slice(0, 2)
+            .map(({ id }) => ({ id, output: "稿件", boundary: "只读", skills: [] })) } : {}),
+        changes: { name: "品牌设计团队" }, defaults: { name: "品牌原型" },
+        enabled: true, unavailable: [], conflict: false, inputs: "LUMA", example: "杯身和海报",
+        effectiveOps: ["canvas.get", "canvas.node.update"], candidateOps: ["canvas.get", "canvas.node.update"],
+        modePreview: { canvas: ["canvas.get", "canvas.node.update"], plan: ["canvas.get"], read: ["canvas.get"], storyboard: ["canvas.get"] },
+        prompt: "核对证据", stagePreview: {
+            brief: { owner: "od_strategy", task: "核对简报", depends: [], required: [] },
+            copy: { owner: "od_copy", task: "确定标语", depends: ["brief"], required: ["brief"] },
+        },
+    }, {
+        id: "od_space", name: "空间设计", kind: "agent", category: "空间", version: 1, revision: 0,
+        enabled: false, unavailable: ["od_space"], conflict: false, inputs: "面积", example: "展台",
+        candidateOps: ["canvas.get"], effectiveOps: [], prompt: "核对尺寸",
+    }, ...(roster ? people : [])]} /></App>;
+}
+createRoot(document.getElementById("root")!).render(<MemoryRouter><QueryClientProvider client={appQueryClient}>{location.pathname === "/templates" ? <Templates /> : <Harness />}</QueryClientProvider></MemoryRouter>);

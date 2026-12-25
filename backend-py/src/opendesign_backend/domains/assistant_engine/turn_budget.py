@@ -101,10 +101,10 @@ class TurnBudget:
         try:
             saved = json.loads(self.file.read_text(encoding="utf-8"))
         except FileNotFoundError:
-            saved = None
+            pass
         except (ValueError, OSError) as err:
             raise BudgetError("durable_budget_corrupt", "单轮预算计数文件损坏") from err
-        if saved is not None:
+        else:
             if not isinstance(saved, dict) or saved.get("version") != 1 \
                     or saved.get("sessionId") != session_id or saved.get("turnId") != turn_id \
                     or not all(_safe_count(saved.get(key)) for key in ("requests", "toolSteps")):
@@ -144,6 +144,40 @@ class TurnBudget:
     def spend_tool_step(self):
         self._spend("toolSteps", self.max_tool_steps, "turn_tool_step_budget_exhausted",
                     f"这一轮的工具步骤达到上限（{self.max_tool_steps}），已停止继续调用；下一轮会重新计数")
+
+
+class DesignTeamBudget(TurnBudget):
+    """切换阶段或重启不重置共享计数。"""
+
+    def verify_run(self, run):
+        """首轮调用前落盘。后续即使计数文件缺失也不能把已用额度当作零。"""
+        usage = run.get("usage", ())
+        if self.used["turnId"] != "design:" + run["id"]:
+            raise ValueError("预算与团队任务不匹配")
+        if not self.file.exists():
+            if usage or run.get("attempt"):
+                raise ValueError("团队预算文件缺失，无法核对已用额度")
+            _write_atomic(self.file, self.used)
+        attempt = run.get("attempt")
+        for key in ("requests", "toolSteps"):
+            if any(not _safe_count(item.get(key)) for item in usage):
+                raise ValueError("阶段用量记录损坏，请先核对")
+            settled = sum(item[key] for item in usage)
+            if self.used[key] < settled:
+                raise ValueError("团队预算低于已记录用量，请先核对")
+            if attempt is None:
+                if self.used[key] != settled:
+                    raise ValueError("团队预算存在未归属的消耗，请先核对")
+            elif not _safe_count(attempt.get(key)) or attempt[key] != settled:
+                raise ValueError("中断回合的起始用量与已结算阶段不符，请先核对")
+
+    def spend_request(self):
+        self._spend("requests", self.max_requests, "design_team_budget_exhausted",
+                    "团队模型请求达到运行上限，已保留阶段草稿。")
+
+    def spend_tool_step(self):
+        self._spend("toolSteps", self.max_tool_steps, "design_team_budget_exhausted",
+                    "团队工具步骤达到运行上限，已保留阶段草稿。")
 
 
 class LifetimeBudget:
@@ -189,3 +223,14 @@ def open_budgets(data_dir, session_id, turn_id):
     turn = TurnBudget(root / BUDGET_DIRNAME, session_id, turn_id, max_requests, max_tool_steps)
     total = LifetimeBudget(root / TOTAL_FILENAME, _limit(os.environ.get(TOTAL_ENV), 0))
     return turn, total
+
+def open_design_budget(data_dir, session_id, run_id, team, limits=()):
+    """模板限额只向下调整，零值全局配置表示不额外限流；同一运行跨阶段继续计数。"""
+    maxima = (32, 40) if team else (12, 20)
+    requested = limits or maxima
+    if len(requested) != 2 or not all(type(n) is int and n > 0 for n in requested):
+        raise ValueError("设计任务预算必须是正整数")
+    ceilings = [min(limit, custom, global_limit or limit)
+                for limit, custom, global_limit in zip(maxima, requested, turn_limits())]
+    budget_class = DesignTeamBudget if team else TurnBudget
+    return budget_class(Path(data_dir) / BUDGET_DIRNAME, session_id, "design:" + run_id, *ceilings)

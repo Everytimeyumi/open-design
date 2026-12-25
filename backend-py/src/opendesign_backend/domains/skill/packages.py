@@ -156,3 +156,47 @@ def search_skill_package(conn, data_dir, user_id, skill_id, query):
                 if len(results) >= 50:
                     break
     return results
+
+def pinned_instruction(conn, data_dir, user_id, skill_id, version_id, digest):
+    """读取用户可见且已安装技能的精确版本。旧客户端缺指纹时仅采用登记值。"""
+    import hashlib
+    from pathlib import Path
+    from .archive import MAX_ARCHIVE_BYTES, archive_from_zip
+
+    invalid = AppError(400, "技能版本不存在或内容校验失败", reason="invalid_skill_read")
+    if not data_dir or not isinstance(version_id, str) or not version_id or not isinstance(digest, str):
+        raise invalid
+    skill = _visible_skill(conn, user_id, skill_id)
+    state = conn.execute(
+        "SELECT added, installed_version_id FROM user_skill_states WHERE user_id=? AND skill_id=?",
+        (user_id, skill_id)).fetchone()
+    if not state or not (state[0] or state[1]):
+        raise invalid
+    version = _skill_version(conn, version_id)
+    expected = version["content_hash"]
+    if version["skill_id"] != skill_id or not expected or (digest and digest != expected):
+        raise invalid
+    entry = version["entry_path"]
+    matches = [f for f in _skill_files(conn, version_id) if f["path"] == entry]
+    if entry != "SKILL.md" or len(matches) != 1 or matches[0]["size"] > MAX_PREVIEW_BYTES:
+        raise invalid
+    root = (Path(data_dir) / "skill-packages").resolve()
+    path = (root / version["package_key"]).resolve()
+    if not path.is_relative_to(root) or version["package_key"] != f"{skill_id}/{version_id}.zip":
+        raise invalid
+    try:
+        with path.open("rb") as source:
+            data = source.read(MAX_ARCHIVE_BYTES + 1)
+        if len(data) > MAX_ARCHIVE_BYTES:
+            raise invalid
+        archive = archive_from_zip(data, "")
+        body = archive["files"][entry]
+        if (archive["content_hash"] != expected or len(body) != matches[0]["size"]
+                or hashlib.sha256(body).hexdigest() != matches[0]["sha256"]):
+            raise invalid
+        instruction = body.decode("utf-8")
+    except (OSError, ValueError, RuntimeError, KeyError, zipfile.BadZipFile) as exc:
+        raise invalid from exc
+    return {"skillId": skill_id, "versionId": version_id, "contentHash": expected,
+            "name": archive["metadata"].get("name") or skill["name"],
+            "description": archive["metadata"].get("description") or "", "instruction": instruction}
