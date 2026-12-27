@@ -305,8 +305,28 @@ def resolve_channel_models_request(input_dict, read_local_config):
     input_dict["credentialRef"] = CREDENTIAL_REF
 
 
+_CATALOG_BINDING_ISSUES = (
+    ("bind your alibaba cloud account",
+     ("catalog_alibaba_cloud_unbound", "该魔搭账号尚未绑定阿里云账号，绑定后才能使用模型。")),
+    ("email verification",
+     ("catalog_email_unverified", "该魔搭账号尚未验证邮箱，验证后才能使用模型。")),
+)
+
+
+def catalog_binding_issue(body):
+    """识别魔搭绑定/邮箱未验证类错误；必须早于 401/403 通用鉴权失败判断。"""
+    text = (body or "").lower()
+    for keyword, issue in _CATALOG_BINDING_ISSUES:
+        if keyword in text:
+            return issue
+    return None
+
+
 def _http_catalog_error(status, data):
     body = data.decode("utf-8", "replace") if isinstance(data, bytes) else (data or "")
+    issue = catalog_binding_issue(body)
+    if issue is not None:
+        return _err(502, issue[0], issue[1])
     if status in (401, 403):
         return _err(502, "catalog_auth_failed", "模型服务鉴权失败，请检查 API Key 或服务商访问权限")
     if status == 404:

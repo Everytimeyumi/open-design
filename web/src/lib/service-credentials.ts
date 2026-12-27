@@ -150,6 +150,10 @@ export function serviceCredentialGuide(channel: CredentialChannel, protocols: Mo
     if (kinds.has("ark-native")) return { kind: "ark-native", apiKeyLabel: "方舟 API Key", apiKeyPlaceholder: "粘贴方舟 API Key", apiKeyHelp: ARK_NATIVE_HELP, secretKeyLabel: "Secret Key（SK）", secretKeyRequired: false };
     // 插件接入的服务由插件读取模型，「目录仍需要密钥」那句对它不成立。
     const pluginService = protocols.find((item) => item.module && item.value === channel.interfaceType);
+    // ModelScope 账号直连入口（F-04-10）使用专属连接卡与令牌字段。
+    if (hostOf(channel.baseUrl)?.hostname === "api-inference.modelscope.cn") {
+        return { kind: "standard", apiKeyLabel: "访问令牌（ms- 开头）", apiKeyPlaceholder: "粘贴 ms- 开头的访问令牌", apiKeyHelp: "在魔搭「我的访问令牌」页复制，仅保存在这台设备上。使用模型前需绑定邮箱并绑定阿里云账号。", secretKeyLabel: "Secret Key（SK）", secretKeyRequired: false };
+    }
     const apiKeyHelp = pluginService ? (pluginService.authType === "none" ? "这个服务不用密钥，可以留空。" : "")
         : isArkHost(channel.baseUrl) ? ARK_KEY_HELP : STANDARD_KEY_HELP;
     return { kind: "standard", apiKeyLabel: "API Key", apiKeyPlaceholder: "粘贴你的 API Key", apiKeyHelp, secretKeyLabel: "Secret Key（SK）", secretKeyRequired: false };

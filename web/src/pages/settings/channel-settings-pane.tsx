@@ -10,6 +10,8 @@ import { applyFetchedChannelModelCatalog } from "@/lib/channel-model-catalog";
 import { cleanChannelBaseUrl, isRawChannelBaseUrl, normalizeChannelBaseUrl } from "@/lib/channel-url";
 import { ensureModelProfilesWithUiDefaults } from "@/lib/model-protocols";
 import { fetchChannelModels } from "@/services/api/image/image";
+import type { ChannelModelFetchResult } from "@/services/api/image/image-models";
+import { nextAccountStatusOnFetchFailure, modelScopeAccountView } from "@/lib/modelscope-connect";
 import { channelHasGenerationCredential, createModelChannel, defaultBaseUrlForApiFormat, isBuiltinOpenDesignChannel, normalizeConfigSnapshot, useConfigStore, type ModelChannel } from "@/stores/use-config-store";
 import { ChannelModelSettings } from "./channel-model-settings";
 import { ModelServiceEditor } from "./model-service-editor";
@@ -45,6 +47,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
     const [editingChannelId, setEditingChannelId] = useState<string | null>(null);
     const [newChannelId, setNewChannelId] = useState<string | null>(null);
     const [serviceEditor, setServiceEditor] = useState<ModelChannel | null | undefined>(undefined);
+    const [reconnectRequest, setReconnectRequest] = useState<{ channelId: string; nonce: number } | null>(null);
     const [pluginServiceIds, setPluginServiceIds] = useState<ReadonlySet<string>>(() => new Set());
     const requests = useRef(createChannelCatalogRequests());
     const deleting = useRef(new Set<string>());
@@ -100,7 +103,19 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
     };
 
     const addChannel = () => {
+        setReconnectRequest(null);
         setServiceEditor(null);
+    };
+
+    const openReconnect = (channel: ModelChannel) => {
+        cancelCatalog(channel.id);
+        setReconnectRequest({ channelId: channel.id, nonce: Date.now() });
+        setServiceEditor(channel);
+    };
+
+    const restoreConnectedAccount = (channel: ModelChannel, next: ModelChannel): ModelChannel => {
+        if (channel.accountName && channel.accountStatus === "expired") return { ...next, accountStatus: "connected" };
+        return next;
     };
 
     const saveService = async (channel: ModelChannel) => {
@@ -183,14 +198,21 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
                 }).config));
             } else {
                 updateChannels(
-                    latestConfig.channels.map((item) => (item.id === channel.id ? applyFetchedChannelModelCatalog(item, result) : item)),
+                    latestConfig.channels.map((item) => (item.id === channel.id ? restoreConnectedAccount(item, applyFetchedChannelModelCatalog(item, result)) : item)),
                     latestConfig,
                 );
             }
             await flushModelConfig();
             message.success(`${latestChannel.name || "当前渠道"}模型列表已更新`);
         } catch (error) {
-            if (requests.current.current(channel.id, request)) message.error(channelModelFetchErrorMessage(error));
+            if (requests.current.current(channel.id, request)) {
+                const nextStatus = servicePresetFor(channel) === "modelscope" ? nextAccountStatusOnFetchFailure(channel, error) : null;
+                if (nextStatus) {
+                    updateChannel(channel.id, { accountStatus: nextStatus });
+                    await flushModelConfig();
+                }
+                message.error(channelModelFetchErrorMessage(error));
+            }
         } finally {
             if (requests.current.current(channel.id, request)) setChannelLoading(channel.id, false);
             requests.current.finish(channel.id, request);
@@ -209,8 +231,9 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
         setChannelLoading("all", true);
         const batch = new Map<string, AbortController>();
         try {
+            type BatchOutcome = { channel: ModelChannel; result: { models: string[]; catalog: ChannelModelFetchResult["catalog"] }; error: string; cancelled?: boolean; failure?: unknown };
             const results = await Promise.all(
-                runnable.map(async (channel) => {
+                runnable.map(async (channel): Promise<BatchOutcome> => {
                     const request = requests.current.start(channel.id);
                     batch.set(channel.id, request);
                     try {
@@ -219,7 +242,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
                         return { channel, result, error: "" };
                     } catch (error) {
                         if (!requests.current.current(channel.id, request)) return { channel, result: { models: [], catalog: [] }, error: "", cancelled: true };
-                        return { channel, result: { models: [], catalog: [] }, error: channelModelFetchErrorMessage(error) };
+                        return { channel, result: { models: [], catalog: [] }, error: channelModelFetchErrorMessage(error), failure: error };
                     }
                 }),
             );
@@ -241,7 +264,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
                 const nextChannels = current.channels.map((channel) => {
                     if (refreshedManagedOpenDesign && isBuiltinOpenDesignChannel(channel)) return channel;
                     const fetched = resultMap.get(channel.id);
-                    return fetched ? applyFetchedChannelModelCatalog(channel, fetched) : channel;
+                    return fetched ? restoreConnectedAccount(channel, applyFetchedChannelModelCatalog(channel, fetched)) : channel;
                 });
                 const updated = withChannels(current, nextChannels);
                 replaceConfig(server ? localWorkspaceConfig(normalizeConfigSnapshot({
@@ -249,6 +272,14 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
                 }).config) : updated);
                 await flushModelConfig();
                 message.success(`已更新 ${successful.length} 个渠道的模型`);
+            }
+            const expiredChannels = failed
+                .filter((item) => servicePresetFor(item.channel) === "modelscope" && nextAccountStatusOnFetchFailure(item.channel, item.failure))
+                .map((item) => item.channel.id);
+            if (expiredChannels.length) {
+                const current = useConfigStore.getState().config;
+                updateChannels(current.channels.map((channel) => (expiredChannels.includes(channel.id) ? { ...channel, accountStatus: "expired" as const } : channel)), current);
+                await flushModelConfig();
             }
             const warnings = [
                 ...failed.map((item) => `${item.channel.name || "未命名渠道"}：${item.error || "未返回模型"}`),
@@ -288,22 +319,36 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
                         const builtinOpenDesign = isBuiltinOpenDesignChannel(channel);
                         const topazUpscale = isTopazUpscaleChannel(channel);
                         const pluginChannel = Boolean(channel.interfaceType && pluginServiceIds.has(channel.interfaceType));
+                        const modelscopeAccount = servicePresetFor(channel) === "modelscope" ? modelScopeAccountView(channel) : null;
                         return (
                             <section key={channel.id} data-onboarding={builtinOpenDesign ? "official-channel" : undefined} aria-labelledby={`channel-${channel.id}-title`} className="settings-channel p-2.5 sm:p-3">
                                 <div className="mb-2.5 flex flex-wrap items-start justify-between gap-2.5">
                                     <div className="min-w-0 flex-1 basis-52">
                                         <h3 id={`channel-${channel.id}-title`} className="flex items-center gap-2 text-sm font-semibold">
-                                            {builtinOpenDesign ? <img src={openDesignAppIcon} alt="" className="size-5 shrink-0 object-contain" draggable={false} /> : <ModelLogo icon={MODEL_SERVICE_PRESETS.find((preset) => preset.id === servicePresetFor(channel))?.icon} size={20} />}
+                                            {builtinOpenDesign ? <img src={openDesignAppIcon} alt="" className="size-5 shrink-0 object-contain" draggable={false} /> : modelscopeAccount?.show ? <ChannelAccountAvatar avatarUrl={modelscopeAccount.avatarUrl} /> : <ModelLogo icon={MODEL_SERVICE_PRESETS.find((preset) => preset.id === servicePresetFor(channel))?.icon} size={20} />}
                                             {builtinOpenDesign ? "openDesign" : channel.name || "未命名渠道"}
                                         </h3>
                                         <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-foreground/55">
                                             <span>{pluginChannel ? "插件提供" : channelProtocolLabel(channel)} · 已保存 {channel.models.length} 个模型</span>
-                                            <ChannelStatus channel={channel} persistence={persistence} />
+                                            {modelscopeAccount?.show ? <span>{modelscopeAccount.username}</span> : null}
+                                            {modelscopeAccount?.show ? (
+                                                <span className={`settings-channel-status ${modelscopeAccount.statusClass}`}>
+                                                    <i aria-hidden="true" />
+                                                    {modelscopeAccount.statusLabel}
+                                                </span>
+                                            ) : (
+                                                <ChannelStatus channel={channel} persistence={persistence} />
+                                            )}
                                         </div>
                                         {topazUpscale ? <p className="mt-1 text-xs text-foreground/55">从图片或视频节点上方的「AI超分」使用</p> : null}
                                         {!builtinOpenDesign && !topazUpscale && !pluginChannel && <ChannelRequestAddressLines channel={channel} />}
                                     </div>
                                     <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto sm:shrink-0">
+                                        {modelscopeAccount?.canReconnect ? (
+                                            <Button className="h-10 sm:h-8" size="small" type="primary" onClick={() => openReconnect(channel)}>
+                                                重新连接
+                                            </Button>
+                                        ) : null}
                                         {!topazUpscale ? (
                                         <Button
                                             className="h-10 sm:h-8"
@@ -321,6 +366,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
                                             icon={<Pencil className="size-3.5" />}
                                             onClick={() => {
                                                 cancelCatalog(channel.id);
+                                                setReconnectRequest(null);
                                                 if (!builtinOpenDesign) { setServiceEditor(channel); return; }
                                                 setNewChannelId(null);
                                                 setEditingChannelId(channel.id);
@@ -465,7 +511,13 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels }: Channel
                     }
                 />
             )}
-            {serviceEditor !== undefined && <ModelServiceEditor initial={serviceEditor || undefined} onClose={() => setServiceEditor(undefined)} onSave={saveService} />}
+            {serviceEditor !== undefined && <ModelServiceEditor
+                initial={serviceEditor || undefined}
+                initialStep={serviceEditor && reconnectRequest?.channelId === serviceEditor.id ? 0 : undefined}
+                focusTokenNonce={serviceEditor && reconnectRequest?.channelId === serviceEditor.id ? reconnectRequest.nonce : undefined}
+                onClose={() => { setServiceEditor(undefined); setReconnectRequest(null); }}
+                onSave={saveService}
+            />}
         </Form>
     );
 }
@@ -486,6 +538,12 @@ export function focusInvalidChannelField(channel: ModelChannel) {
         element?.scrollIntoView({ behavior: "smooth", block: "center" });
         element?.focus({ preventScroll: true });
     });
+}
+
+function ChannelAccountAvatar({ avatarUrl }: { avatarUrl: string }) {
+    const [failed, setFailed] = useState(false);
+    if (!avatarUrl || failed) return <ModelLogo icon="ModelScope" size={20} />;
+    return <img className="modelscope-channel-avatar" src={avatarUrl} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} />;
 }
 
 function ChannelStatus({ channel, persistence }: { channel: ModelChannel; persistence: ModelConfigPersistenceState }) {

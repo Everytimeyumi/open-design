@@ -1,0 +1,752 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F-04-10 ModelScope 账号直连 · 设计稿（提案 · 待人工定稿）</title>
+<style>
+/* ============ token 区：复刻已核实的真实变量（来源见注释） ============ */
+:root{
+  /* workspace-launchpad-and-settings.css:9-35（设置页用户壳） */
+  --user-page-bg:#f8f8fa;
+  --user-surface:#ffffff;
+  --user-surface-muted:#f1f1f3;
+  --user-ink:#1d1d21;
+  --user-ink-muted:#686872;
+  --user-action-bg:#e2e2e7;
+  --user-action-bg-hover:#d8d8de;
+  --user-action-foreground:#1d1d21;
+  --user-radius-control:12px;
+  --user-control-height:38px;
+  /* semantic-tokens.css :root（亮色） */
+  --foreground:#0a0a0a;
+  --muted-foreground:#737373;
+  --border:#e5e5e5;
+  --destructive:#dc2626;
+  --workspace-accent:#171717;
+  --workspace-border:rgba(17,17,17,.14);
+  --surface-hover:rgba(17,17,17,.05);
+  --surface-active:rgba(17,17,17,.09);
+  /* theme-tokens.css:38-41 状态色 */
+  --success:#16a34a;
+  --warning:#d97706;
+  /* theme-tokens.css:7-9 字体栈（不内嵌字体，系统回退，属偏差） */
+  --font-sans:"Inter Variable","Inter",-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",ui-sans-serif,system-ui,sans-serif;
+  --font-mono:"JetBrains Mono Variable",ui-monospace,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{margin:0;padding:0}
+body{background:var(--user-page-bg);color:var(--user-ink);font-family:var(--font-sans);font-size:13px;line-height:1.6}
+button{font-family:inherit}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* ============ 设计稿脚手架（非产品 UI） ============ */
+.draft-bar{position:sticky;top:0;z-index:10;display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:12px 24px;background:var(--user-surface);border-bottom:1px solid var(--workspace-border)}
+.draft-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.draft-title strong{font-size:14px}
+.draft-sub{color:var(--user-ink-muted);font-size:12px}
+.badge-proposal{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:rgba(217,119,6,.12);color:#b45309;font-size:11px;font-weight:600;white-space:nowrap}
+.screen-tabs{display:flex;gap:6px;margin-left:auto}
+.screen-tabs button{height:30px;padding:0 12px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--user-ink-muted);font-size:12px;cursor:pointer}
+.screen-tabs button:hover{background:var(--surface-hover)}
+.screen-tabs button.is-active{background:var(--surface-active);border-color:var(--workspace-border);color:var(--user-ink);font-weight:600}
+.draft-main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;padding:24px;max-width:1480px;margin:0 auto;align-items:start}
+.draft-stage{min-width:0}
+.annotations{position:sticky;top:76px;border:1.5px dashed rgba(217,119,6,.55);border-radius:12px;background:#fffbeb;padding:16px;font-size:12px;color:#57534e;max-height:calc(100dvh - 100px);overflow:auto}
+.annotations h3{margin:0 0 4px;font-size:13px;color:#92400e}
+.annotations h4{margin:14px 0 4px;font-size:12px;color:#92400e}
+.annotations p{margin:4px 0}
+.annotations ul{margin:4px 0;padding-left:18px}
+.annotations code{font-family:var(--font-mono);font-size:11px;background:rgba(217,119,6,.1);padding:1px 4px;border-radius:4px}
+.annotations table{width:100%;border-collapse:collapse;margin:6px 0;font-size:11px}
+.annotations th,.annotations td{border:1px solid rgba(217,119,6,.3);padding:4px 6px;text-align:left;vertical-align:top}
+.annotations .note{color:#92400e}
+.annotations details{margin-top:10px}
+.annotations summary{cursor:pointer;font-weight:600;color:#92400e}
+
+/* ============ 按钮（设置页真实主题：primary=浅灰底深字） ============ */
+/* 01-product-components.css:492-514 + app-theme.ts:389-418 */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:38px;padding:0 14px;border-radius:12px;border:1px solid transparent;background:var(--user-surface-muted);color:var(--user-ink);font-size:13px;font-weight:550;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--user-action-bg)}
+.btn-primary{background:var(--user-action-bg);color:var(--user-action-foreground)}
+.btn-primary:hover{background:var(--user-action-bg-hover)}
+.btn-sm{height:30px;padding:0 10px;border-radius:8px;font-size:12px}
+.btn:disabled{opacity:.42;cursor:default}
+.btn-danger-text{background:transparent;color:var(--destructive)}
+.btn-danger-text:hover{background:rgba(220,38,38,.08)}
+.btn-link{height:auto;padding:0;background:transparent;color:var(--user-ink-muted);font-size:12px;font-weight:400;text-decoration:underline}
+.icon-btn{display:inline-grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--user-ink-muted);cursor:pointer}
+.icon-btn:hover{background:var(--surface-active);color:var(--user-ink)}
+
+/* ============ 输入框（library-headers-and-grids.css:72-90） ============ */
+.input{width:100%;min-height:34px;padding:0 10px;border-radius:8px;border:1px solid rgba(17,17,17,.14);background:rgba(17,17,17,.025);color:var(--user-ink);font-size:13px;font-family:inherit}
+.input:focus{outline:none;border-color:rgba(23,23,23,.46);box-shadow:0 0 0 3px rgba(23,23,23,.10)}
+.input:disabled{opacity:.55}
+.input-wrap{position:relative;display:flex;align-items:center;flex:1;min-width:0}
+.input-wrap .prefix{position:absolute;left:10px;display:inline-flex;color:var(--user-ink-muted);pointer-events:none}
+.input-wrap input{padding-left:32px;padding-right:34px}
+.input-wrap .eye{position:absolute;right:6px;display:inline-grid;place-items:center;width:26px;height:26px;border:0;border-radius:6px;background:transparent;color:var(--user-ink-muted);cursor:pointer}
+.input-wrap .eye:hover{background:var(--surface-active)}
+.field{margin-bottom:22px}
+.field>label{display:block;margin-bottom:6px;font-size:13px;font-weight:550}
+.field .help{margin:6px 0 0;font-size:12px;color:var(--user-ink-muted);line-height:1.7}
+.field .help.is-error{color:var(--destructive)}
+.token-row{display:flex;gap:8px;align-items:flex-start}
+
+/* ============ 弹窗壳（AppModal width=1000 flush，产品工作区圆角 20） ============ */
+.modal-wrap{display:flex;justify-content:center;padding:8px 0 24px}
+.modal{position:relative;width:1000px;max-width:100%;background:var(--user-surface);border:1px solid var(--border);border-radius:20px;box-shadow:0 28px 84px rgba(15,23,42,.18),inset 0 1px 0 rgba(255,255,255,.08);overflow:hidden;display:flex;flex-direction:column;max-height:calc(100dvh - 140px)}
+.modal-close{position:absolute;top:9px;right:10px;z-index:2;display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:var(--user-ink-muted);cursor:pointer}
+.modal-close:hover{background:var(--surface-active);color:var(--user-ink)}
+.ms-header{padding:28px 32px 20px;border-bottom:1px solid var(--workspace-border)}
+.ms-header h2{margin:0;font-size:24px;line-height:1.4;font-weight:650;letter-spacing:-.025em}
+.ms-steps{display:flex;list-style:none;padding:0;margin:20px 0 0;gap:28px;font-size:12px;color:var(--muted-foreground)}
+.ms-steps li{display:flex;align-items:center;gap:8px}
+.ms-steps li>span{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--surface-active)}
+.ms-steps li[aria-current]{color:var(--foreground);font-weight:600}
+.ms-steps li[aria-current]>span{background:var(--workspace-accent);color:#fafafa}
+.ms-body{overflow-y:auto;min-height:0;overscroll-behavior:contain}
+.ms-connection{display:grid;grid-template-columns:270px minmax(0,1fr)}
+.ms-providers{padding:24px 20px;background:var(--surface-hover);border-right:1px solid var(--workspace-border)}
+.ms-label{font-size:12px;margin:0 0 12px;color:var(--muted-foreground)}
+.ms-provider{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid transparent;border-radius:10px;padding:14px 12px;margin-bottom:6px;cursor:pointer;background:transparent;color:var(--foreground)}
+.ms-provider strong{display:block;font-size:13px;font-weight:600}
+.ms-provider small{display:block;font-size:11px;color:var(--muted-foreground);line-height:1.6;margin-top:4px}
+.ms-provider:hover,.ms-provider[aria-pressed=true]{background:var(--surface-active);border-color:var(--workspace-border)}
+.ms-provider .provider-check{margin-left:auto;color:var(--workspace-accent)}
+.ms-more{display:flex;align-items:center;gap:6px;width:100%;padding:10px 12px;border:0;background:transparent;color:var(--muted-foreground);font-size:12px;cursor:pointer}
+.ms-note{display:flex;align-items:flex-start;gap:8px;margin:25px 10px 0;color:var(--muted-foreground)}
+.ms-note p{margin:0;font-size:12px;line-height:1.8}
+.ms-fields{padding:28px 32px;min-width:0}
+.ms-form-title{display:flex;align-items:flex-start;gap:12px;margin-bottom:24px}
+.ms-form-title h3{margin:0;font-size:16px;font-weight:600}
+.ms-form-title p{color:var(--user-ink-muted);font-size:13px;margin:4px 0 0;line-height:1.7}
+.ms-advanced{display:flex;gap:8px;align-items:center;margin-top:22px;padding:0;border:0;background:transparent;color:var(--muted-foreground);font-size:12px;cursor:pointer}
+.ms-advanced-fields{padding-top:18px}
+.ms-feedback{padding:12px 32px 0;display:grid;gap:8px}
+.ms-footer{padding:18px 32px;border-top:1px solid var(--workspace-border);display:flex;justify-content:space-between;align-items:center;gap:16px}
+.ms-footer>span{color:var(--muted-foreground);font-size:12px}
+.ms-footer>div{display:flex;gap:10px;flex-shrink:0;margin-left:auto}
+
+/* ============ Alert（antd v6 title 用法；info 中性灰 app-theme.ts:140-165） ============ */
+.alert{display:flex;gap:8px;align-items:flex-start;padding:9px 12px;border-radius:8px;font-size:13px;border:1px solid;line-height:1.6}
+.alert svg{flex-shrink:0;margin-top:2px}
+.alert-info{background:rgba(17,17,17,.045);border-color:rgba(17,17,17,.14);color:#27272a}
+.alert-success{background:rgba(22,163,74,.08);border-color:rgba(22,163,74,.3);color:#15803d}
+.alert-error{background:rgba(220,38,38,.06);border-color:rgba(220,38,38,.3);color:#dc2626}
+.alert-warning{background:rgba(217,119,6,.08);border-color:rgba(217,119,6,.3);color:#b45309}
+.alert .alert-action{margin-left:auto;flex-shrink:0}
+
+/* ============ 连接卡（新组件 · 提案） ============ */
+.ms-card{position:relative;border:1px solid var(--workspace-border);border-radius:12px;padding:16px;background:var(--user-surface);margin-bottom:22px}
+.ms-card .badge-proposal{position:absolute;top:10px;right:10px}
+.ms-card-row{display:flex;gap:12px;align-items:center}
+.ms-card-row .grow{flex:1;min-width:0}
+.ms-card-title{font-size:14px;font-weight:600;margin:0}
+.ms-card-desc{font-size:12px;color:var(--user-ink-muted);margin:2px 0 0;line-height:1.7}
+.ms-card-hint{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:#27272a}
+.ms-card-error{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--destructive)}
+.ms-card-warning{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:#b45309}
+.ms-card .btn{flex-shrink:0}
+.ms-card-binding{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:12px;padding-top:10px;border-top:1px dashed var(--workspace-border);font-size:12px;color:var(--user-ink-muted);line-height:1.7}
+.avatar{width:36px;height:36px;border-radius:50%;flex-shrink:0;display:block}
+.avatar-sm{width:20px;height:20px;border-radius:50%;flex-shrink:0;display:block}
+.connected-badge{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;background:rgba(22,163,74,.1);color:var(--success);font-size:11px;font-weight:600}
+.masked{font-family:var(--font-mono);font-size:12px;color:var(--user-ink-muted)}
+.spinner{width:16px;height:16px;border:2px solid rgba(17,17,17,.15);border-top-color:var(--workspace-accent);border-radius:50%;animation:spin .8s linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ============ 六态总览带（兼作状态切换器） ============ */
+.state-strip{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.state-mini{border:1px solid var(--workspace-border);border-radius:10px;background:var(--user-surface);padding:10px;cursor:pointer;text-align:left;display:flex;flex-direction:column;gap:8px;min-height:96px}
+.state-mini:hover{background:var(--surface-hover)}
+.state-mini.is-active{border-color:var(--workspace-accent);box-shadow:0 0 0 1px var(--workspace-accent)}
+.state-mini .mini-label{font-size:11px;font-weight:600;color:var(--user-ink)}
+.state-mini .mini-visual{flex:1;display:flex;align-items:center;gap:6px;font-size:10px;color:var(--user-ink-muted);overflow:hidden}
+.mini-pill{display:inline-flex;align-items:center;padding:2px 6px;border-radius:6px;background:var(--user-action-bg);color:var(--user-ink);font-size:10px;white-space:nowrap}
+.mini-focus{width:44px;height:14px;border-radius:4px;border:1px solid rgba(23,23,23,.46);box-shadow:0 0 0 2px rgba(23,23,23,.10)}
+.mini-text-err{color:var(--destructive)}
+.mini-text-warn{color:#b45309}
+
+/* ============ step 2 选择模型（model-service-editor.css） ============ */
+.ms-models{padding:24px 32px}
+.ms-catalog-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
+.ms-catalog-header h3{margin:0;font-size:16px;font-weight:600}
+.ms-catalog-header p{color:var(--user-ink-muted);font-size:13px;margin:4px 0 0}
+.ms-filter{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin:14px 0}
+.segmented{display:inline-flex;background:var(--surface-hover);border-radius:8px;padding:2px}
+.segmented button{border:0;background:transparent;padding:4px 12px;border-radius:6px;font-size:12px;color:var(--user-ink-muted);cursor:pointer}
+.segmented button.is-active{background:var(--user-surface);color:var(--user-ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.ms-filter>span{font-size:12px;color:var(--user-ink-muted)}
+.ms-catalog{min-height:160px;max-height:300px;overflow:auto;border-block:1px solid var(--workspace-border)}
+.ms-model{display:flex;align-items:center;gap:12px;padding:14px 4px;cursor:pointer;border-bottom:1px solid var(--workspace-border)}
+.ms-model:last-child{border-bottom:0}
+.ms-model .grow{flex:1;min-width:0}
+.ms-model strong{display:block;font-weight:500;font-size:13px;overflow-wrap:anywhere}
+.ms-model small{display:block;color:var(--muted-foreground);font-size:11px}
+.ms-model .kind{font-size:11px;color:var(--muted-foreground);border:1px solid var(--workspace-border);border-radius:6px;padding:2px 8px;background:var(--user-surface)}
+.ms-model .receipt{color:var(--muted-foreground);font-size:11px;white-space:nowrap}
+.checkbox{width:16px;height:16px;border-radius:4px;border:1px solid var(--workspace-border);display:inline-grid;place-items:center;background:var(--user-surface);flex-shrink:0}
+.checkbox.is-checked{background:var(--workspace-accent);border-color:var(--workspace-accent);color:#fafafa}
+.ms-manual{display:grid;grid-template-columns:minmax(0,1fr) 104px auto;gap:8px;margin-top:18px}
+.select-mini{min-height:34px;border-radius:8px;border:1px solid rgba(17,17,17,.14);background:rgba(17,17,17,.025);font-size:13px;padding:0 8px;color:var(--user-ink-muted)}
+
+/* ============ 渠道列表（channel-settings-pane.tsx:285-345） ============ */
+.channels-panel{background:var(--user-surface);border:1px solid var(--workspace-border);border-radius:16px;padding:20px;max-width:860px;margin:0 auto}
+.channels-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.channels-head h3{margin:0;font-size:16px;font-weight:600}
+.avatar-toggle{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--user-ink-muted);margin-bottom:8px;cursor:pointer}
+.settings-channel-list{display:flex;flex-direction:column;gap:8px}
+.settings-channel{padding:12px;border-radius:0;background:transparent}
+.settings-channel:hover{background:rgba(17,17,17,.04)}
+.settings-channel .row-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px}
+.settings-channel h3{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;font-weight:600}
+.settings-channel .sub{margin-top:4px;font-size:12px;color:rgba(29,29,33,.55);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.settings-channel .row-actions{display:flex;gap:8px;align-items:center}
+.status-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor}
+.is-ready{color:var(--success)}
+.is-warning{color:var(--warning)}
+.is-idle{color:var(--user-ink-muted)}
+.channel-state-switch{display:flex;gap:8px;align-items:center;margin-top:16px;padding-top:12px;border-top:1px dashed var(--workspace-border);font-size:12px;color:var(--user-ink-muted)}
+
+/* ============ 其它 ============ */
+.modal-closed{display:flex;flex-direction:column;align-items:center;gap:12px;padding:60px 20px;color:var(--user-ink-muted);font-size:13px}
+.demo-progress{font-size:12px;color:#b45309}
+@media (max-width:1100px){
+  .draft-main{grid-template-columns:1fr}
+  .annotations{position:static;max-height:none}
+  .state-strip{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .ms-connection{grid-template-columns:1fr}
+  .ms-providers{border-right:0;border-bottom:1px solid var(--workspace-border)}
+}
+</style>
+</head>
+<body>
+
+<header class="draft-bar">
+  <div class="draft-title">
+    <strong>F-04-10 ModelScope 账号直连</strong>
+    <span class="badge-proposal">提案 · 待人工定稿</span>
+    <span class="draft-sub">设计稿 · 2026-12-22 · 全部令牌/账号为假值 · 离线单文件</span>
+  </div>
+  <nav class="screen-tabs" aria-label="画面切换">
+    <button type="button" data-screen="connect" class="is-active">连接步 ×6 态</button>
+    <button type="button" data-screen="models">选择模型步</button>
+    <button type="button" data-screen="channels">渠道列表 ×2 态</button>
+  </nav>
+  <div class="draft-actions">
+    <span id="demo-progress" class="demo-progress" hidden></span>
+    <button type="button" id="demo-btn" class="btn btn-primary btn-sm">演示完整流程</button>
+  </div>
+</header>
+
+<main class="draft-main">
+  <div class="draft-stage">
+    <div id="state-strip" class="state-strip" aria-label="连接卡六态切换"></div>
+
+    <div id="modal-wrap" class="modal-wrap">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <button type="button" class="modal-close" id="modal-close" aria-label="关闭"></button>
+        <div class="ms-header">
+          <h2 id="modal-title">连接你的模型服务</h2>
+          <ol class="ms-steps" aria-label="接入步骤">
+            <li id="step-li-1" aria-current="step"><span id="step-num-1">1</span>连接服务</li>
+            <li id="step-li-2"><span id="step-num-2">2</span>选择模型</li>
+          </ol>
+        </div>
+        <div class="ms-body">
+          <!-- 连接步 -->
+          <div id="step-connect" class="ms-connection">
+            <aside class="ms-providers" aria-label="选择服务商">
+              <p class="ms-label">选择服务商</p>
+              <div id="provider-list"></div>
+              <button type="button" class="ms-more">更多服务商 <span data-icon="chevronDown" data-size="14"></span></button>
+              <div class="ms-note"><span data-icon="shieldCheck" data-size="16"></span><p>密钥保存在这台设备上。</p></div>
+            </aside>
+            <form class="ms-fields" id="connect-form" autocomplete="off">
+              <div class="ms-form-title">
+                <span data-icon="modelscope" data-size="28"></span>
+                <div><h3>ModelScope</h3><p>已预置 7 款异步生图、生视频、生成音乐与文本/视觉模型及协议，填写访问令牌后可直接「一键保存并启用」，或点「读取模型」拉取在线目录。</p></div>
+              </div>
+              <div id="ms-card" class="ms-card"></div>
+              <div class="field" id="name-field">
+                <label for="name-input">连接名称</label>
+                <input class="input" id="name-input" placeholder="例如：我的创作账号">
+              </div>
+              <div class="field" id="token-field">
+                <label for="token-input">访问令牌（ms- 开头）</label>
+                <div class="token-row">
+                  <div class="input-wrap">
+                    <span class="prefix" data-icon="keyRound" data-size="15"></span>
+                    <input class="input" id="token-input" type="password" placeholder="粘贴 ms- 开头的访问令牌" autocomplete="new-password" aria-label="访问令牌（ms- 开头）">
+                    <button type="button" class="eye" id="token-eye" aria-label="显示令牌"></button>
+                  </div>
+                  <button type="button" class="btn btn-primary" id="verify-btn" disabled>验证</button>
+                </div>
+                <p class="help" id="token-help">在魔搭「我的访问令牌」页复制，仅保存在这台设备上。</p>
+              </div>
+              <div class="field">
+                <label for="baseurl-input">服务地址</label>
+                <input class="input" id="baseurl-input" value="https://api-inference.modelscope.cn/v1" inputmode="url">
+                <p class="help">默认自动补齐 /v1；若服务不带版本前缀，可在地址末尾加 #（例如 http://127.0.0.1#）。</p>
+              </div>
+              <button type="button" class="ms-advanced" id="advanced-toggle" aria-expanded="false"><span data-icon="settings2" data-size="15"></span>高级设置<span data-icon="chevronDown" data-size="14"></span></button>
+              <div class="ms-advanced-fields" id="advanced-fields" hidden>
+                <div class="field"><label>素材服务地址（可选）</label><input class="input" placeholder="https://assets.example.com"><p class="help">公网素材域名使用 HTTPS。留空时只接受与 API 同主机的素材。</p></div>
+                <div class="field"><label>Secret Key（按需填写）</label><input class="input" type="password" placeholder=""></div>
+                <p class="help note">（近似）请求头编辑器、目录接口格式等沿用现有高级设置，本稿不展开。</p>
+              </div>
+            </form>
+          </div>
+          <!-- 选择模型步 -->
+          <div id="step-models" class="ms-models" hidden>
+            <div class="ms-catalog-header">
+              <div><h3>选择你要使用的模型</h3><p id="catalog-sub">魔搭 · mock_user · 目录已读取</p></div>
+              <button type="button" class="btn btn-sm" id="refetch-btn"><span data-icon="search" data-size="14"></span>读取模型</button>
+            </div>
+            <div class="input-wrap"><span class="prefix" data-icon="search" data-size="16"></span><input class="input" placeholder="搜索模型名称" aria-label="搜索模型"></div>
+            <div class="ms-filter">
+              <div class="segmented" id="cap-filter"></div>
+              <span>已选 7 个</span>
+            </div>
+            <div class="ms-catalog" id="catalog"></div>
+            <div class="ms-manual">
+              <input class="input" placeholder="手动输入模型 ID" aria-label="模型 ID">
+              <select class="select-mini" aria-label="模型类型"><option>选择类型</option><option>文本</option><option>图片</option><option>视频</option><option>音频</option></select>
+              <button type="button" class="btn">添加</button>
+            </div>
+            <button type="button" class="ms-advanced" aria-expanded="false"><span data-icon="settings2" data-size="15"></span>高级模型设置与测试<span data-icon="chevronDown" data-size="14"></span></button>
+          </div>
+        </div>
+        <div id="feedback" class="ms-feedback"></div>
+        <div class="ms-footer" id="footer"></div>
+      </div>
+      <div id="modal-closed" class="modal-closed" hidden>
+        <p>弹窗已关闭（Esc / 右上角 X，沿用真实 AppModal 行为）。</p>
+        <button type="button" class="btn btn-primary btn-sm" id="reopen-btn">重新打开</button>
+      </div>
+    </div>
+
+    <!-- 渠道列表画面 -->
+    <div id="channels-wrap" hidden>
+      <div class="channels-panel">
+        <div class="channels-head"><h3>个人渠道</h3><button type="button" class="btn btn-sm"><span data-icon="refreshCw" data-size="14"></span>拉取全部渠道模型</button></div>
+        <label class="avatar-toggle"><input type="checkbox" id="avatar-fallback"> 模拟头像加载失败（回落 ModelScope logo）</label>
+        <div class="settings-channel-list" id="channel-list"></div>
+        <div class="channel-state-switch">
+          <span>ModelScope 渠道状态：</span>
+          <div class="segmented" id="channel-switch">
+            <button type="button" data-channel="ready" class="is-active">已连接</button>
+            <button type="button" data-channel="expired">已失效（401）</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="annotations" id="annotations" aria-label="设计标注"></aside>
+</main>
+
+<div id="ms-live" class="sr-only" aria-live="polite"></div>
+
+<script>
+"use strict";
+/* ================= 假值（G1：含 fake 命中审计豁免；禁止 Bearer+长串） ================= */
+const FAKE_TOKEN = "ms-fake-000000000000000000000000";
+const MASKED_TOKEN = "ms-0000…0000";
+const MOCK_USER = "mock_user";
+const AVATAR_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><rect width="36" height="36" rx="18" fill="#624AFF"/><text x="18" y="24" font-size="15" text-anchor="middle" fill="#ffffff" font-family="sans-serif">m</text></svg>';
+const AVATAR_URI = "data:image/svg+xml," + encodeURIComponent(AVATAR_SVG);
+
+/* ================= 图标（lucide 风格近似，ModelScope 为真实源码） ================= */
+const ICONS = {
+  modelscope: '<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M0 7.967h2.667v2.667H0zM8 10.633h2.667V13.3H8z" fill="#36CED0"/><path d="M0 10.633h2.667V13.3H0zM2.667 13.3h2.666v2.667H8v2.666H2.667V13.3zM2.667 5.3H8v2.667H5.333v2.666H2.667V5.3zM10.667 13.3h2.667v2.667h-2.667z" fill="#624AFF"/><path d="M24 7.967h-2.667v2.667H24zM16 10.633h-2.667V13.3H16z" fill="#36CED0"/><path d="M24 10.633h-2.667V13.3H24zM21.333 13.3h-2.666v2.667H16v2.666h5.333V13.3zM21.333 5.3H16v2.667h2.667v2.666h2.666V5.3z" fill="#624AFF"/></svg>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  externalLink: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+  shieldCheck: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+  keyRound: '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5"/>',
+  settings2: '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+  chevronDown: '<path d="m6 9 6 6 6-6"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  refreshCw: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
+  trash2: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6M14 11v6"/>',
+  arrowLeft: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  alertCircle: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
+  alertTriangle: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  cpu: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/>',
+  sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>',
+  flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>'
+};
+function icon(name, size){
+  const s = size || 16;
+  if (name === "modelscope") return ICONS.modelscope.replaceAll("{s}", String(s));
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + '</svg>';
+}
+function hydrateIcons(root){
+  (root || document).querySelectorAll("[data-icon]").forEach(function(el){
+    el.innerHTML = icon(el.dataset.icon, Number(el.dataset.size || 16));
+    el.removeAttribute("data-icon");
+  });
+}
+
+/* ================= 数据 ================= */
+const PRESET_MODELS = [
+  { id: "MiniMax/MiniMax-H3-Image", name: "MiniMax H3 Image", cap: "图片" },
+  { id: "openmoss/MOSS-Image-SFT", name: "MOSS Image SFT", cap: "图片" },
+  { id: "Qwen/Qwen-Image-2.1-Turbo", name: "Qwen Image 2.1 Turbo", cap: "图片" },
+  { id: "MiniMax/MiniMax-H3", name: "MiniMax H3 Video", cap: "视频" },
+  { id: "ACE-Step/acestep-v15-xl-sft", name: "ACE-Step v1.5 XL", cap: "音频" },
+  { id: "MiniMax/MiniMax-Music3", name: "MiniMax Music 3", cap: "音频" },
+  { id: "Qwen/Qwen3.5-35B-A3B", name: "Qwen3.5 35B A3B", cap: "文本" }
+];
+const PROVIDERS = [
+  { icon: "cpu", name: "第三方模型服务", sub: "OpenAI 兼容 API · 中转服务" },
+  { icon: "sparkles", name: "OpenAI", sub: "文本 · 图片（Sora 已停用）" },
+  { icon: "sparkles", name: "Google Gemini", sub: "文本 · 图片（Veo 已停用）" },
+  { icon: "flame", name: "火山方舟", sub: "文本 · 即梦图片 · Seedance 视频" },
+  { icon: "modelscope", name: "ModelScope", sub: "文本与视觉 · 异步生图 · 生视频 · 生成音乐", selected: true }
+];
+const STATES = ["idle", "awaiting-paste", "validating", "connected", "invalid", "network-error"];
+const STATE_LABEL = { idle: "未连接", "awaiting-paste": "等待粘贴", validating: "校验中", connected: "已连接", invalid: "令牌无效", "network-error": "网络失败" };
+
+/* ================= 状态机 ================= */
+const S = { screen: "connect", connect: "idle", channel: "ready", avatarFallback: false, advancedOpen: false, modalOpen: true, tokenRevealed: false };
+let timers = [];
+let demoTimers = [];
+let demoRunning = false;
+function later(fn, ms){ const t = setTimeout(fn, ms); timers.push(t); return t; }
+function demoLater(fn, ms){ const t = setTimeout(fn, ms); demoTimers.push(t); return t; }
+function cancelTimers(){ timers.forEach(clearTimeout); timers = []; }
+function stopDemo(){ demoRunning = false; demoTimers.forEach(clearTimeout); demoTimers = []; document.getElementById("demo-btn").textContent = "演示完整流程"; document.getElementById("demo-progress").hidden = true; }
+function announce(text){ document.getElementById("ms-live").textContent = text; }
+
+/* ================= 连接卡渲染 ================= */
+function cardHTML(state){
+  const badge = '<span class="badge-proposal">提案</span>';
+  switch (state) {
+    case "idle": return badge +
+      '<div class="ms-card-row">' + icon("modelscope", 28) +
+      '<div class="grow"><p class="ms-card-title">连接你的魔搭账号</p><p class="ms-card-desc">浏览器已登录的话，只需点一下复制。</p></div>' +
+      '<button type="button" class="btn btn-primary" data-action="open-token-page">' + icon("externalLink", 14) + '打开魔搭获取令牌</button></div>';
+    case "awaiting-paste": return badge +
+      '<div class="ms-card-hint">' + icon("info", 16) + '<div class="grow">已在浏览器打开令牌页，复制后粘贴到下方。<br><button type="button" class="btn-link" data-action="open-token-page">重新打开</button></div></div>';
+    case "validating": return badge +
+      '<div class="ms-card-row"><span class="spinner" role="status" aria-label="正在验证令牌"></span><div class="grow"><p class="ms-card-title">正在验证令牌…</p><p class="ms-card-desc">调用魔搭接口确认令牌有效，并读取账号信息。</p></div></div>';
+    case "connected": return badge +
+      '<div class="ms-card-row"><img class="avatar" src="' + AVATAR_URI + '" alt="账号头像">' +
+      '<div class="grow"><p class="ms-card-title">' + MOCK_USER + ' <span class="connected-badge">' + icon("check", 11) + '已连接</span></p>' +
+      '<p class="ms-card-desc"><span class="masked">' + MASKED_TOKEN + '</span> · 仅保存在这台设备上</p></div>' +
+      '<button type="button" class="btn btn-sm" data-action="replace-token">更换</button></div>';
+    case "invalid": return badge +
+      '<div class="ms-card-error">' + icon("alertCircle", 16) + '<div class="grow">令牌无效或已被重置，请重新复制。<br><button type="button" class="btn-link" data-action="open-token-page">重新打开</button></div></div>';
+    case "network-error": return badge +
+      '<div class="ms-card-warning">' + icon("alertTriangle", 16) + '<div class="grow">网络不通，请重试。<br><button type="button" class="btn-link" data-action="retry-verify">重试</button></div></div>';
+  }
+  return "";
+}
+function bindingRowHTML(){
+  return '<div class="ms-card-binding">' + icon("info", 14) +
+    '<span>使用模型前，需先在魔搭账号中绑定邮箱并绑定阿里云账号。</span>' +
+    '<button type="button" class="btn-link" data-action="open-account">打开魔搭账号设置</button>' +
+    '<button type="button" class="btn-link" data-action="open-binding-doc">如何绑定阿里云账号</button></div>';
+}
+function feedbackHTML(){
+  if (S.screen !== "connect") return "";
+  switch (S.connect) {
+    case "connected": return '<div class="alert alert-success">' + icon("check", 15) + '<span>已连接魔搭账号 ' + MOCK_USER + '，正在读取模型目录…</span><span class="alert-action"><button type="button" class="btn-link" data-action="cancel-auto">取消</button></span></div>';
+    case "invalid": return '<div class="alert alert-error">' + icon("alertCircle", 15) + '<span>令牌无效或已被重置，请重新复制。</span></div>';
+    case "network-error": return '<div class="alert alert-warning">' + icon("alertTriangle", 15) + '<span>网络不通，请重试。</span></div>';
+  }
+  return "";
+}
+function footerHTML(){
+  if (S.screen === "models") {
+    return '<span>保存后，可在创作页选择这些模型</span><div>' +
+      '<button type="button" class="btn" data-action="back-connect">' + icon("arrowLeft", 15) + '连接信息</button>' +
+      '<button type="button" class="btn btn-primary" data-action="save-use">' + icon("check", 15) + '保存并使用</button></div>';
+  }
+  return '<span></span><div>' +
+    '<button type="button" class="btn" data-action="goto-models">查看预置模型 (7)</button>' +
+    '<button type="button" class="btn" data-action="save-enable">' + icon("check", 15) + '一键保存并启用</button>' +
+    '<button type="button" class="btn btn-primary" data-action="goto-models">读取模型</button></div>';
+}
+
+/* ================= 画面渲染 ================= */
+function renderStrip(){
+  const strip = document.getElementById("state-strip");
+  const mini = {
+    idle: icon("modelscope", 16) + '<span class="mini-pill">打开魔搭获取令牌</span>',
+    "awaiting-paste": '<span>已在浏览器打开…</span><span class="mini-focus"></span>',
+    validating: '<span class="spinner" style="width:12px;height:12px"></span><span>正在验证令牌…</span>',
+    connected: '<img class="avatar-sm" src="' + AVATAR_URI + '" alt=""><span>' + MOCK_USER + '</span><span class="connected-badge">已连接</span>',
+    invalid: '<span class="mini-text-err">令牌无效或已被重置</span>',
+    "network-error": '<span class="mini-text-warn">网络不通，请重试</span>'
+  };
+  strip.innerHTML = STATES.map(function(st){
+    return '<button type="button" class="state-mini' + (S.connect === st ? " is-active" : "") + '" data-state="' + st + '" aria-pressed="' + (S.connect === st) + '">' +
+      '<span class="mini-label">' + STATE_LABEL[st] + '</span><span class="mini-visual">' + mini[st] + '</span></button>';
+  }).join("");
+}
+function renderProviders(){
+  document.getElementById("provider-list").innerHTML = PROVIDERS.map(function(p){
+    return '<button type="button" class="ms-provider" aria-pressed="' + Boolean(p.selected) + '">' + icon(p.icon, 24) +
+      '<span><strong>' + p.name + '</strong><small>' + p.sub + '</small></span>' +
+      (p.selected ? '<span class="provider-check">' + icon("check", 15) + '</span>' : '') + '</button>';
+  }).join("");
+}
+function renderCatalog(){
+  document.getElementById("catalog").innerHTML = PRESET_MODELS.map(function(m){
+    return '<label class="ms-model"><span class="checkbox is-checked">' + icon("check", 11) + '</span>' +
+      '<span class="grow"><strong>' + m.name + '</strong><small>' + m.id + '</small></span>' +
+      '<span class="kind">' + m.cap + '</span><small class="receipt">未测试</small></label>';
+  }).join("");
+  document.getElementById("cap-filter").innerHTML = ["全部", "文本", "图片", "视频", "音频"].map(function(c, i){
+    return '<button type="button" class="' + (i === 0 ? "is-active" : "") + '">' + c + '</button>';
+  }).join("");
+}
+function renderChannels(){
+  const expired = S.channel === "expired";
+  const avatar = S.avatarFallback ? icon("modelscope", 20) : '<img class="avatar-sm" src="' + AVATAR_URI + '" alt="">';
+  const status = expired
+    ? '<span class="is-warning"><span class="status-dot"></span></span> 连接已失效 <span class="badge-proposal">提案</span>'
+    : '<span class="is-ready"><span class="status-dot"></span></span> 已连接 <span class="badge-proposal">提案</span>';
+  const reconnect = expired ? '<button type="button" class="btn btn-primary btn-sm" data-action="reconnect">重新连接</button>' : '';
+  document.getElementById("channel-list").innerHTML =
+    '<section class="settings-channel"><div class="row-head"><div>' +
+      '<h3>' + avatar + '魔搭 · ' + MOCK_USER + '</h3>' +
+      '<div class="sub">OpenAI 兼容 · 已保存 7 个模型 · ' + status + '</div></div>' +
+      '<div class="row-actions">' + reconnect +
+      '<button type="button" class="btn btn-sm">' + icon("refreshCw", 14) + '拉取模型</button>' +
+      '<button type="button" class="icon-btn" aria-label="编辑渠道">' + icon("pencil", 14) + '</button>' +
+      '<button type="button" class="icon-btn" aria-label="删除渠道" style="color:var(--destructive)">' + icon("trash2", 14) + '</button></div></div></section>' +
+    '<section class="settings-channel"><div class="row-head"><div>' +
+      '<h3>' + icon("sparkles", 20) + 'OpenAI · 我的创作账号</h3>' +
+      '<div class="sub">OpenAI 兼容 · 已保存 3 个模型 · <span class="is-idle"><span class="status-dot"></span></span> 尚未测试</div></div>' +
+      '<div class="row-actions"><button type="button" class="btn btn-sm">' + icon("refreshCw", 14) + '拉取模型</button>' +
+      '<button type="button" class="icon-btn" aria-label="编辑渠道">' + icon("pencil", 14) + '</button>' +
+      '<button type="button" class="icon-btn" aria-label="删除渠道" style="color:var(--destructive)">' + icon("trash2", 14) + '</button></div></div></section>';
+  document.querySelectorAll("#channel-switch button").forEach(function(b){
+    b.classList.toggle("is-active", b.dataset.channel === S.channel);
+  });
+}
+
+/* ================= 标注面板 ================= */
+function annotationsHTML(){
+  const reuse = '<h4>组件复用映射（真实路径）</h4><ul>' +
+    '<li>弹窗壳：<code>web/src/components/ui/product/app-modal/app-modal.tsx</code>（width 1000 flush）</li>' +
+    '<li>两步框架 / 反馈区 / footer：<code>web/src/pages/settings/model-service-editor.tsx:377-460</code></li>' +
+    '<li>Alert（v6 title）：<code>model-service-editor.tsx:451-456</code></li>' +
+    '<li>ModelScope 图标：<code>web/src/components/model-logo.tsx:48-57</code>（真实 SVG 内联）</li>' +
+    '<li>读取模型：<code>fetchModels / applyCatalog</code>（editor.tsx:173-218）</li>' +
+    '<li>渠道行：<code>web/src/pages/settings/channel-settings-pane.tsx:285-345</code></li>' +
+    '<li>凭证文案机制：<code>web/src/lib/service-credentials.ts</code></li></ul>';
+  const deviation = '<h4>偏差标注</h4><ul>' +
+    '<li>primary 按钮为设置页真实主题：浅灰 <code>#e2e2e7</code> 底 + 深字（非黑底）。</li>' +
+    '<li>Input.Password 眼睛、Select 弹层、Segmented、Checkbox、遮罩动效为手工<span class="note">近似</span>。</li>' +
+    '<li>未内嵌 Inter 字体，系统回退；非 ModelScope 品牌图标为占位<span class="note">近似</span>。</li>' +
+    '<li>头像为内联假 SVG；真实头像来自 users/me 的 avatar_url，受 CSP 限制时回落 ModelScope logo。</li></ul>';
+  const tokenTable = '<details><summary>视觉 token 对照表（来源已核实）</summary><table>' +
+    '<tr><th>变量</th><th>值</th><th>来源</th></tr>' +
+    '<tr><td>--user-page-bg</td><td>#f8f8fa</td><td>workspace-launchpad-and-settings.css:9-35</td></tr>' +
+    '<tr><td>--user-action-bg / foreground</td><td>#e2e2e7 / #1d1d21</td><td>同上 + app-theme.ts:389-418</td></tr>' +
+    '<tr><td>按钮 38/12/13/550，small 30/8/12</td><td>disabled .42</td><td>01-product-components.css:492-514</td></tr>' +
+    '<tr><td>输入框 34/8，focus 光环</td><td>边框 fg14% 底 fg2.5%</td><td>library-headers-and-grids.css:72-90</td></tr>' +
+    '<tr><td>--workspace-accent / border</td><td>#171717 / rgba(17,17,17,.14)</td><td>semantic-tokens.css</td></tr>' +
+    '<tr><td>success / warning / destructive</td><td>#16a34a / #d97706 / #dc2626</td><td>theme-tokens.css:38-41</td></tr>' +
+    '<tr><td>弹窗 radius 20 / shadow</td><td>0 28px 84px rgba(15,23,42,.18)</td><td>project-flow-and-tables.css:505-509</td></tr>' +
+    '</table></details>';
+  let body = "";
+  if (S.screen === "connect") {
+    const perState = {
+      idle: { trigger: "选中 ModelScope 预置后的初始态。", regions: "卡片区显示 logo+标题+主按钮；令牌字段可粘贴；「验证」在空值时禁用。", copy: "「连接你的魔搭账号」「浏览器已登录的话，只需点一下复制。」「打开魔搭获取令牌」", aria: "主按钮 aria-label 同文案；打开后焦点移入令牌框。", next: "点主按钮 → 等待粘贴（真实行为：桌面壳打开 https://www.modelscope.cn/my/myaccesstoken）。" },
+      "awaiting-paste": { trigger: "点了「打开魔搭获取令牌」。", regions: "卡片换为提示行；令牌框自动聚焦（focus 光环）；粘贴后「验证」启用。", copy: "「已在浏览器打开令牌页，复制后粘贴到下方。」", aria: "aria-live 播报「已在浏览器打开令牌页」；焦点落在令牌输入框。", next: "粘贴 + 点「验证」或 Enter → 校验中。" },
+      validating: { trigger: "点「验证」或在令牌框按 Enter（手动触发，不自动出网）。", regions: "卡片 spinner；令牌框与「验证」禁用；footer 保持。", copy: "「正在验证令牌…」", aria: "spinner role=status；aria-live 播报「正在验证令牌」。", next: "mock 1.2s 后 → 已连接（真实：GET /openapi/v1/users/me，Bearer 令牌；401 → 令牌无效；超时/断网 → 网络失败）。" },
+      connected: { trigger: "users/me 返回 200。", regions: "卡片变账号卡（头像+用户名+绿「已连接」+脱敏令牌+更换）；令牌字段隐藏；连接名称建议「魔搭 · mock_user」可改；反馈区 success。", copy: "「已连接魔搭账号 mock_user，正在读取模型目录…」+「取消」", aria: "aria-live 播报连接成功；名称建议不覆盖用户已输入的值（待定稿）。", next: "自动触发现有 fetchModels → 选择模型步（本稿 1.8s 后自动跳转，可取消）；「更换」→ 未连接并清空。" },
+      invalid: { trigger: "users/me 返回 401。", regions: "卡片红字 + 重新打开；令牌框保留值可编辑；反馈区 error。", copy: "「令牌无效或已被重置，请重新复制。」", aria: "aria-live 播报失败原因；焦点留在令牌框。", next: "「重新打开」→ 等待粘贴；重新粘贴验证 → 校验中。" },
+      "network-error": { trigger: "请求超时 / 断网。", regions: "卡片橙字 + 重试；不否定令牌本身；反馈区 warning。", copy: "「网络不通，请重试。」", aria: "aria-live 播报网络错误。", next: "「重试」→ 校验中。" }
+    }[S.connect];
+    body = '<h3>连接步 · ' + STATE_LABEL[S.connect] + '</h3>' +
+      '<h4>触发</h4><p>' + perState.trigger + '</p>' +
+      '<h4>影响区域</h4><p>' + perState.regions + '</p>' +
+      '<h4>文案原文</h4><p>' + perState.copy + '</p>' +
+      '<h4>无障碍</h4><p>' + perState.aria + '</p>' +
+      '<h4>转移</h4><p>' + perState.next + '</p>' +
+      '<h4>校验契约</h4><p><code>GET https://modelscope.cn/openapi/v1/users/me</code>，请求头 <code>Authorization: Bearer &lt;令牌&gt;</code>。200 取 username / avatar_url；手动点「验证」才出网。</p>' +
+      '<h4>绑定提示（静态 + 错误驱动）</h4><p>连接卡常驻「使用模型前，需先在魔搭账号中绑定邮箱并绑定阿里云账号。」与「打开魔搭账号设置」「如何绑定阿里云账号」两链接；读取模型收到未绑定阿里云 / 未验证邮箱的 401/403 报文时，连接步反馈区给出带链接指引且不误报令牌无效（详见 DESIGN.md §5.1）。</p>' +
+      reuse + deviation + tokenTable;
+  } else if (S.screen === "models") {
+    body = '<h3>选择模型步（校验成功后自动到达）</h3>' +
+      '<h4>触发</h4><p>连接卡校验成功 → 自动调用现有 <code>fetchModels</code> → <code>applyCatalog</code> 进入本步；预置 7 个模型默认全勾选。</p>' +
+      '<h4>文案原文</h4><p>「选择你要使用的模型」「魔搭 · mock_user · 目录已读取」「已选 7 个」「保存后，可在创作页选择这些模型」「保存并使用」。</p>' +
+      '<h4>说明</h4><ul><li>目录行用真实公开预置模型 ID（非凭据）；receipt「未测试」沿用现状（无颜色区分）。</li><li>「读取模型」可手动重拉；手动添加行 / 高级模型设置沿用现有实现。</li><li>步骤条 1=Check、2=当前，与真实 aria-current 一致。</li></ul>' +
+      reuse + deviation;
+  } else {
+    body = '<h3>渠道列表 · ' + (S.channel === "expired" ? "已失效（401）" : "已连接") + '</h3>' +
+      '<h4>触发</h4><p>' + (S.channel === "expired" ? "生成或模型测试收到 401 → 渠道标记失效（一期由测试/拉取失败触发；生成失败文案闭环留二期）。" : "连接卡校验成功时，账号元数据（用户名/头像）随渠道本地保存。") + '</p>' +
+      '<h4>影响区域</h4><p>ModelScope 行：头像 + 用户名 + 状态点（绿「已连接」/ 橙「连接已失效」）；失效时行内出现「重新连接」。对照行展示现有 ChannelStatus 文案「尚未测试」。</p>' +
+      '<h4>转移</h4><p>「重新连接」→ 打开编辑弹窗连接步并聚焦令牌框（本稿跳转到「令牌无效」态演示）。</p>' +
+      '<h4>头像回落</h4><p>勾选上方「模拟头像加载失败」查看回落效果；真实触发为 img onerror / CSP 拦截，回落 ModelScope logo。</p>' +
+      '<h4>待定稿</h4><ul><li>「已连接」文案是否替换现有 ChannelStatus（已保存 · 尚未测试 / N/M 测试通过）。</li><li>状态点沿用 is-ready / is-warning 混色规则。</li></ul>' +
+      reuse + deviation;
+  }
+  return body + '<h4>红线</h4><p>本稿全部令牌/账号为显式假值（G1）；不动 AES-GCM 存储 / credentials.py / 鉴权矩阵；功能点 F-04-10 仍为待评估，定稿与排期另确认。</p>';
+}
+
+/* ================= 渲染入口 ================= */
+function render(){
+  const isConnect = S.screen === "connect";
+  const isModels = S.screen === "models";
+  const isChannels = S.screen === "channels";
+  document.getElementById("state-strip").hidden = !isConnect;
+  document.getElementById("modal-wrap").hidden = isChannels;
+  document.getElementById("channels-wrap").hidden = !isChannels;
+  document.querySelector(".modal").hidden = !S.modalOpen;
+  document.getElementById("modal-closed").hidden = S.modalOpen || isChannels;
+  document.getElementById("step-connect").hidden = !isConnect;
+  document.getElementById("step-models").hidden = !isModels;
+  const li1 = document.getElementById("step-li-1"), li2 = document.getElementById("step-li-2");
+  if (isModels) { li1.removeAttribute("aria-current"); li2.setAttribute("aria-current", "step"); }
+  else { li1.setAttribute("aria-current", "step"); li2.removeAttribute("aria-current"); }
+  document.getElementById("step-num-1").innerHTML = isModels ? icon("check", 13) : "1";
+  document.getElementById("ms-card").innerHTML = isConnect ? cardHTML(S.connect) + bindingRowHTML() : "";
+  document.getElementById("token-field").hidden = !isConnect || S.connect === "connected";
+  document.getElementById("feedback").innerHTML = feedbackHTML();
+  document.getElementById("footer").innerHTML = isChannels ? "" : footerHTML();
+  const nameInput = document.getElementById("name-input");
+  if (isConnect && S.connect === "connected" && !nameInput.value) nameInput.value = "魔搭 · " + MOCK_USER;
+  const verifyBtn = document.getElementById("verify-btn");
+  const tokenInput = document.getElementById("token-input");
+  verifyBtn.disabled = S.connect === "validating" || !tokenInput.value.trim();
+  tokenInput.disabled = S.connect === "validating";
+  verifyBtn.innerHTML = S.connect === "validating" ? '<span class="spinner" style="width:13px;height:13px"></span>验证中' : "验证";
+  document.getElementById("token-help").textContent = S.connect === "invalid" ? "请重新复制令牌后再验证。" : "在魔搭「我的访问令牌」页复制，仅保存在这台设备上。";
+  document.getElementById("token-help").classList.toggle("is-error", S.connect === "invalid");
+  if (isConnect) renderStrip();
+  if (isModels) renderCatalog();
+  if (isChannels) renderChannels();
+  document.getElementById("annotations").innerHTML = annotationsHTML();
+  document.querySelectorAll(".screen-tabs button").forEach(function(b){ b.classList.toggle("is-active", b.dataset.screen === S.screen); });
+  hydrateIcons(document.getElementById("ms-card"));
+  hydrateIcons(document.getElementById("feedback"));
+  hydrateIcons(document.getElementById("footer"));
+}
+function setConnect(state, opts){
+  cancelTimers();
+  S.connect = state;
+  render();
+  announce("连接卡状态：" + STATE_LABEL[state]);
+  if (state === "awaiting-paste") document.getElementById("token-input").focus();
+  if (state === "connected" && !(opts && opts.noAuto)) {
+    later(function(){ if (S.connect === "connected") { setScreen("models"); announce("已自动读取模型目录，进入选择模型步"); } }, 1800);
+  }
+}
+function setScreen(screen){
+  cancelTimers();
+  S.screen = screen;
+  S.modalOpen = true;
+  render();
+}
+function startVerify(){
+  const tokenInput = document.getElementById("token-input");
+  if (!tokenInput.value.trim()) {
+    document.getElementById("token-help").textContent = "请先粘贴令牌。";
+    document.getElementById("token-help").classList.add("is-error");
+    return;
+  }
+  setConnect("validating");
+  later(function(){ setConnect("connected"); }, 1200);
+}
+
+/* ================= 演示流程 ================= */
+function runDemo(){
+  stopDemo();
+  demoRunning = true;
+  document.getElementById("demo-btn").textContent = "停止演示";
+  const progress = document.getElementById("demo-progress");
+  progress.hidden = false;
+  const step = function(text){ progress.textContent = text; };
+  S.screen = "connect"; S.modalOpen = true;
+  document.getElementById("token-input").value = "";
+  document.getElementById("name-input").value = "";
+  setConnect("idle");
+  step("① 打开令牌页");
+  demoLater(function(){ setConnect("awaiting-paste"); step("② 粘贴令牌"); }, 900);
+  demoLater(function(){ document.getElementById("token-input").value = FAKE_TOKEN; render(); }, 1700);
+  demoLater(function(){ step("③ 手动点「验证」"); startVerify(); }, 2300);
+  demoLater(function(){ step("④ 已连接 → 自动读取目录"); }, 3600);
+  demoLater(function(){ step("⑤ 选择模型步"); }, 5600);
+  demoLater(function(){ stopDemo(); }, 6200);
+}
+
+/* ================= 事件 ================= */
+document.addEventListener("click", function(e){
+  const stateBtn = e.target.closest("[data-state]");
+  if (stateBtn) { stopDemo(); S.screen = "connect"; S.modalOpen = true; setConnect(stateBtn.dataset.state); return; }
+  const screenBtn = e.target.closest("[data-screen]");
+  if (screenBtn) { stopDemo(); setScreen(screenBtn.dataset.screen); return; }
+  const channelBtn = e.target.closest("[data-channel]");
+  if (channelBtn) { S.channel = channelBtn.dataset.channel; renderChannels(); document.getElementById("annotations").innerHTML = annotationsHTML(); return; }
+  const actionEl = e.target.closest("[data-action]");
+  if (actionEl) {
+    const action = actionEl.dataset.action;
+    if (action === "open-token-page") { stopDemo(); setConnect("awaiting-paste"); announce("已在浏览器打开令牌页（演示）"); }
+    else if (action === "retry-verify") { stopDemo(); startVerify(); }
+    else if (action === "replace-token") { stopDemo(); document.getElementById("token-input").value = ""; document.getElementById("name-input").value = ""; setConnect("idle"); }
+    else if (action === "cancel-auto") { cancelTimers(); announce("已取消自动进入选择模型"); }
+    else if (action === "reconnect") { stopDemo(); S.screen = "connect"; S.modalOpen = true; setConnect("invalid"); document.getElementById("token-input").focus(); announce("重新连接：请重新复制令牌"); }
+    else if (action === "open-account") { announce("演示：打开魔搭账号设置（桌面壳受限桥 OpenModelScopeURL）"); }
+    else if (action === "open-binding-doc") { announce("演示：打开阿里云绑定说明（桌面壳受限桥 OpenModelScopeURL）"); }
+    else if (action === "goto-models") { stopDemo(); setScreen("models"); }
+    else if (action === "back-connect") { stopDemo(); setScreen("connect"); }
+    else if (action === "save-enable" || action === "save-use") { stopDemo(); S.channel = "ready"; setScreen("channels"); announce("演示：已保存并启用，渠道列表显示账号状态"); }
+    return;
+  }
+  if (e.target.closest("#verify-btn")) { stopDemo(); startVerify(); return; }
+  if (e.target.closest("#demo-btn")) { demoRunning ? stopDemo() : runDemo(); return; }
+  if (e.target.closest("#modal-close")) { S.modalOpen = false; render(); announce("弹窗已关闭"); return; }
+  if (e.target.closest("#reopen-btn")) { S.modalOpen = true; render(); return; }
+  if (e.target.closest("#token-eye")) {
+    S.tokenRevealed = !S.tokenRevealed;
+    const input = document.getElementById("token-input");
+    input.type = S.tokenRevealed ? "text" : "password";
+    document.getElementById("token-eye").innerHTML = icon(S.tokenRevealed ? "eyeOff" : "eye", 15);
+    document.getElementById("token-eye").setAttribute("aria-label", S.tokenRevealed ? "隐藏令牌" : "显示令牌");
+    return;
+  }
+  if (e.target.closest("#advanced-toggle")) {
+    S.advancedOpen = !S.advancedOpen;
+    document.getElementById("advanced-fields").hidden = !S.advancedOpen;
+    document.getElementById("advanced-toggle").setAttribute("aria-expanded", String(S.advancedOpen));
+    return;
+  }
+});
+document.getElementById("token-input").addEventListener("input", function(){
+  document.getElementById("verify-btn").disabled = S.connect === "validating" || !this.value.trim();
+  document.getElementById("token-help").classList.remove("is-error");
+});
+document.getElementById("token-input").addEventListener("keydown", function(e){
+  if (e.key === "Enter") { e.preventDefault(); stopDemo(); startVerify(); }
+});
+document.addEventListener("keydown", function(e){
+  if (e.key === "Escape" && S.screen !== "channels" && S.modalOpen) { S.modalOpen = false; render(); announce("弹窗已关闭（Esc）"); }
+});
+document.getElementById("avatar-fallback").addEventListener("change", function(){
+  S.avatarFallback = this.checked;
+  renderChannels();
+});
+
+/* ================= 初始化 ================= */
+document.getElementById("modal-close").innerHTML = icon("x", 16);
+document.getElementById("token-eye").innerHTML = icon("eye", 15);
+renderProviders();
+hydrateIcons(document);
+render();
+</script>
+</body>
+</html>

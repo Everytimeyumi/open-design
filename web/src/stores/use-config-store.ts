@@ -14,6 +14,7 @@ import { useUserStore } from "@/stores/use-user-store";
 import type { CapabilitySpec } from "@/services/api/logical-models";
 import { seedancePortraitLabel, seedancePortraitModel, type VideoPriceQuote } from "@/lib/seedance-portrait";
 import { upgradeBuiltinModelProfile } from "@/lib/builtin-service-presets";
+import { normalizeModelScopeAccountFields } from "@/lib/modelscope-connect";
 export { buildApiUrl, isSystemProxyBaseUrl, resolveBackendApiUrl, systemProxyChannelId } from "@/lib/channel-url";
 
 export type ApiCallFormat = "openai" | "gemini" | "claude";
@@ -50,6 +51,10 @@ export type ModelChannel = {
     hasApiKey?: boolean;
     hasSecretKey?: boolean;
     concurrencyLimit?: number;
+    // ModelScope 账号直连的展示元数据（非凭据）：用户名、头像与连接状态。
+    accountName?: string;
+    accountAvatarUrl?: string;
+    accountStatus?: "connected" | "expired";
     modelProfiles?: Array<{
         model: string;
         displayName?: string;
@@ -678,6 +683,11 @@ export function createModelChannel(channel?: Partial<ModelChannel>): ModelChanne
         concurrencyLimit: typeof channel?.concurrencyLimit === "number" ? channel.concurrencyLimit : undefined,
         hasApiKey: channel?.hasApiKey,
         hasSecretKey: channel?.hasSecretKey,
+        ...normalizeModelScopeAccountFields({
+            accountName: channel?.accountName,
+            accountAvatarUrl: channel?.accountAvatarUrl,
+            accountStatus: channel?.accountStatus,
+        }),
         modelProfiles: channel?.modelProfiles?.map((item) => ({ ...item, protocol: normalizeModelProtocol(item.protocol) })),
     };
 }

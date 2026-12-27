@@ -15,13 +15,29 @@ import { canonicalModelProtocol, modelProtocolDefinitionFor, defaultProtocolForC
 import { signatureCredentialHint } from "@/lib/service-credentials";
 import { fetchPluginProviderCatalog } from "@/services/api/plugin-catalog";
 import { normalizeModelCapabilityDraft } from "@/services/api/workspace/workspace";
-import { isBuiltinOpenDesignChannel, modelOptionName, type ModelChannel } from "@/stores/use-config-store";
+import { isBuiltinOpenDesignChannel, modelOptionName, useConfigStore, type ModelChannel } from "@/stores/use-config-store";
+import { servicePresetFor } from "@/lib/model-service-presets";
+import { modelConnectionFailureCategory } from "@/lib/modelscope-connect";
+import { flushModelConfig } from "@/services/model-config-repository";
 import { channelTextProtocols, effectiveTextProtocol, useChannelRequestUrls } from "./use-channel-request-urls";
 import { UrlText } from "./channel-request-addresses";
 import { TextProtocolDetection } from "./text-protocol-detection";
 import { currentModelConnectionReceipt, useModelConnectionTests } from "@/stores/use-model-connection-tests";
 
 type ModelProfile = NonNullable<ModelChannel["modelProfiles"]>[number];
+
+/** 模型测试鉴权失败时把已连接的魔搭渠道标记为失效（与列表拉取失败同一语义）。 */
+function markModelScopeChannelExpired(channelId: string) {
+    const state = useConfigStore.getState();
+    const current = state.config;
+    const target = current.channels.find((item) => item.id === channelId);
+    if (!target || target.accountStatus !== "connected") return;
+    state.replaceConfig({
+        ...current,
+        channels: current.channels.map((item) => (item.id === channelId ? { ...item, accountStatus: "expired" as const } : item)),
+    });
+    void flushModelConfig();
+}
 
 export function ChannelModelSettings({
     channel,
@@ -165,6 +181,9 @@ export function ChannelModelSettings({
         } catch (error) {
             const detail = error instanceof Error ? error.message : "模型测试失败";
             record(channel, model, { success: false, detail });
+            if (servicePresetFor(channel) === "modelscope" && channel.accountName && channel.accountStatus === "connected" && modelConnectionFailureCategory(detail) === "auth") {
+                markModelScopeChannelExpired(channel.id);
+            }
             message.error(detail);
         } finally {
             setTestingModel("");

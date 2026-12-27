@@ -54,6 +54,7 @@ export type DesktopUpdateState = {
 export type DesktopRuntimeBinding = {
     ConsumeSkillLink?: () => Promise<string>;
     OpenSkillMarketURL?: (url: string) => Promise<void>;
+    OpenModelScopeURL?: (url: string) => Promise<void>;
     DepthComponentStatus?: (refresh: boolean) => Promise<DepthComponentState>;
     DownloadDepthComponents?: () => Promise<DepthComponentState>;
     PauseDepthComponentDownload?: () => Promise<DepthComponentState>;

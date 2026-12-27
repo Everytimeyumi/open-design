@@ -15,6 +15,7 @@ import { buildSidecarEnv, instanceProof, isReadyProof, randomNonce, stripInherit
 import { extractProgressLines } from "../src/sidecar.js";
 import { acquireInstanceLock, instanceId, LOCK_MESSAGE, lockPath } from "../src/single-instance.js";
 import { parseSkillLink, skillLinkRoute, skillLinksFromArgv, isAllowedSkillMarketURL } from "../src/skill-link.js";
+import { isAllowedModelScopeURL, MODELSCOPE_PATHS } from "../src/modelscope-link.js";
 
 describe("技能链接", () => {
   test("合法链接解析并投递冻结路由", () => {
@@ -58,6 +59,37 @@ describe("技能链接", () => {
     expect(isAllowedSkillMarketURL("https://skills.example/skills#x")).toBe(false);
     expect(isAllowedSkillMarketURL("file:///skills")).toBe(false);
     expect(isAllowedSkillMarketURL("x".repeat(2049))).toBe(false);
+  });
+});
+
+describe("魔搭外链白名单", () => {
+  test("仅放行两条主域的三个固定页面", () => {
+    for (const host of ["www.modelscope.cn", "modelscope.cn"]) {
+      expect(isAllowedModelScopeURL(`https://${host}/my/myaccesstoken`)).toBe(true);
+      expect(isAllowedModelScopeURL(`https://${host}/my/settings/account`)).toBe(true);
+      expect(isAllowedModelScopeURL(`https://${host}/docs/accounts/aliyun-binding-and-authorization`)).toBe(true);
+    }
+    expect(MODELSCOPE_PATHS.size).toBe(3);
+  });
+
+  test("逐项拒绝非法或越界链接", () => {
+    const bad = [
+      "",
+      "x".repeat(2049),
+      "http://www.modelscope.cn/my/myaccesstoken",
+      "https://evil.example/my/myaccesstoken",
+      "https://www.modelscope.cn.evil.com/my/myaccesstoken",
+      "https://sub.modelscope.cn/my/myaccesstoken",
+      "https://user@www.modelscope.cn/my/myaccesstoken",
+      "https://www.modelscope.cn/my/myaccesstoken/",
+      "https://www.modelscope.cn/my/../my/myaccesstoken",
+      "https://www.modelscope.cn/my/settings",
+      "https://www.modelscope.cn/my/myaccesstoken?redirect=1",
+      "https://www.modelscope.cn/my/myaccesstoken#frag",
+      "https://www.modelscope.cn/my\\myaccesstoken",
+      "file:///my/myaccesstoken",
+    ];
+    for (const raw of bad) expect(isAllowedModelScopeURL(raw)).toBe(false);
   });
 });
 
