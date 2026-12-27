@@ -103,6 +103,7 @@ from .routes import canvas as canvas_routes
 from .routes import resources as resources_routes
 from .routes import tasks as tasks_routes
 from .routes import assistant as assistant_routes
+from .routes import codex as codex_routes
 from .routes import assistant_agents as assistant_agents_routes
 from .routes import assistant_memory as assistant_memory_routes
 from .routes import creation as creation_routes
@@ -1227,6 +1228,7 @@ def create_app(cfg: Config, data_dir: str) -> FastAPI:
     plugins_routes.register(app, ctx)
     ctx = types.SimpleNamespace(_assistant_canvas_guard=_assistant_canvas_guard, _assistant_guard=_assistant_guard, _assistant_host_json_rejected=_assistant_host_json_rejected, conn=conn, data_dir=data_dir, ui_sessions=ui_sessions)
     assistant_routes.register(app, ctx)
+    codex_routes.register(app, ctx)
     ctx = types.SimpleNamespace(_assistant_guard=_assistant_guard, conn=conn, data_dir=data_dir)
     assistant_agents_routes.register(app, ctx)
     ctx = types.SimpleNamespace(_assistant_guard=_assistant_guard, _assistant_canvas_guard=_assistant_canvas_guard, conn=conn, data_dir=data_dir)
