@@ -12,7 +12,7 @@ import json
 import re
 import secrets
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 
 from ...runtime.dbutil import _db_now
 from ..projects import _tx
@@ -57,6 +57,13 @@ BUILTIN_BY_ID = {item["id"]: item for item in BUILTIN_TOOLS}
 BUILTIN_BY_NAME = {item["name"]: item for item in BUILTIN_TOOLS}
 # 旧文档里出现过 builtin:Write/Edit 的写法，映射到实际模型名 FileWrite/FileEdit。
 _BUILTIN_ALIASES = {"builtin:Write": "builtin:FileWrite", "builtin:Edit": "builtin:FileEdit"}
+
+# 早期预置团队仅保存了负责人。按稳定 ID 补齐岗位，不改写用户的助手记录。
+_PRESET_TEAMS = {
+    "design-studio": ("od_strategy", "od_brand", "design-system-designer", "od_visual", "od_review"),
+    "script-to-film": ("screenwriter", "character-designer", "scene-designer", "art-director",
+                       "storyboard-planner", "prompt-engineer", "sound-designer", "editor"),
+}
 
 _DEFAULTS = (
     {"agent_id": "director", "name": "导演", "description": "统筹画布创作，可读取、编辑与生成",
@@ -117,6 +124,9 @@ class Agent:
     selectable_skill_ids: tuple = ()
     use_project_memory: bool = True
     design_vision: bool = False
+    member_modes: dict = field(default_factory=dict)
+    member_duties: dict = field(default_factory=dict)
+    handoff_only: bool = False
 
     @property
     def kind(self):
@@ -135,7 +145,7 @@ class Agent:
                 "persona": self.persona, "toolMode": self.tool_mode,
                 "toolIds": list(self.tool_ids), "skillIds": self.selectable_skill_ids or self.skill_ids,
                 "modelKey": self.model_key, "teamMemberIds": list(self.team_member_ids),
-                "builtin": self.builtin, "enabled": self.enabled, "kind": self.kind,
+                "memberModes": self.member_modes, "memberDuties": self.member_duties, "builtin": self.builtin, "enabled": self.enabled, "kind": self.kind,
                 "sortOrder": self.sort_order, "createdAt": self.created_at,
                 "updatedAt": self.updated_at}
 
@@ -158,8 +168,23 @@ def _agent_from_row(row):
         skill_ids = tuple(str(v) for v in skill_ids if isinstance(v, str) and v)
     tool_ids = _loads(row["tool_ids_json"], [])
     team_ids = _loads(row["team_member_ids_json"], [])
+    modes = _loads(row.get("member_modes_json"), {})
+    duties = _loads(row.get("member_duties_json"), {})
+    mode = row["tool_mode"]
+    if row["builtin"] and row["agent_id"] != BUILTIN_DIRECTOR_ID:
+        mode = "edit"
+        team_ids = team_ids or list(_PRESET_TEAMS.get(row["agent_id"], ()))
+        if not team_ids and isinstance(tool_ids, list) and tool_ids:
+            # 已限定其他工具的旧预置仅扩展画布能力，保留文件及命令限制。
+            from .design_scope import WRITES
+            tool_ids = sorted(set(tool_ids) | WRITES | {"canvas.get", "model.catalog"})
+        elif row["agent_id"] in _PRESET_TEAMS and isinstance(modes, dict):
+            editors = {"design-system-designer", "od_brand", "od_visual", "screenwriter", "character-designer",
+                       "scene-designer", "art-director", "sound-designer", "editor"}
+            modes = {k: modes.get(k, "edit" if k in editors else "read") for k in team_ids}
     return Agent(agent_id=row["agent_id"], name=row["name"], description=row["description"] or "",
-                 persona=row["persona"] or "", tool_mode=row["tool_mode"],
+                 persona=row["persona"] or "", tool_mode=mode, member_duties=duties if isinstance(duties, dict) else {},
+                 member_modes=modes if isinstance(modes, dict) else {},
                  tool_ids=tuple(tool_ids if isinstance(tool_ids, list) else ()),
                  skill_ids=skill_ids, model_key=row["model_key"] or "",
                  team_member_ids=tuple(team_ids if isinstance(team_ids, list) else ()),
@@ -236,9 +261,37 @@ def list_agents(conn, user_id):
     return [_agent_from_row(row) for row in _select_rows(conn, "user_id=?", (user_id,))]
 
 
+def _member(conn, user_id, key):
+    if key.startswith("od_"):
+        from .design_profiles import entry_enabled, resolve, runtime_agent
+        return runtime_agent(resolve(conn, user_id), key, as_member=True) if entry_enabled() else None
+    return get_agent(conn, user_id, key)
+
+
+def _member_modes(body, ids, current=None):
+    """只接受本队成员的权限。旧客户端未传配置时保留仍在队内的设置。"""
+    if "memberModes" not in body:
+        return {k: v for k, v in (current or {}).items() if k in ids}
+    modes = body["memberModes"]
+    if not isinstance(modes, dict) or any(k not in ids or v not in ("brief", "read", "edit") for k, v in modes.items()):
+        raise AgentError("invalid_team_member", "请检查成员与权限", "memberModes")
+    return modes
+
+
+def _member_duties(body, ids, current=None):
+    """职责只对当前团队生效。移除成员后不再保留其设置。"""
+    if "memberDuties" not in body:
+        return {k: v for k, v in (current or {}).items() if k in ids}
+    duties = body["memberDuties"]
+    if not isinstance(duties, dict) or any(k not in ids or not isinstance(v, str) or len(v) > 1000
+                                          for k, v in duties.items()):
+        raise AgentError("invalid_team_member", "请检查成员与职责", "memberDuties")
+    return {k: v.strip() for k, v in duties.items() if v.strip()}
+
+
 def resolve_team(conn, user_id, agent):
     """按配置顺序返回仍可用的团队成员；已删除/停用/越界成员静默丢弃。"""
-    if agent.agent_id == BUILTIN_DIRECTOR_ID:
+    if agent.agent_id == BUILTIN_DIRECTOR_ID or agent.design_version:
         return []
     members = []
     seen = set()
@@ -246,10 +299,21 @@ def resolve_team(conn, user_id, agent):
         if member_id in seen or member_id == agent.agent_id:
             continue
         seen.add(member_id)
-        member = get_agent(conn, user_id, member_id)
+        member = _member(conn, user_id, member_id)
         if (member is None or not member.enabled or member.agent_id == BUILTIN_DIRECTOR_ID
                 or member.team_member_ids):
             continue
+        # 未显式授权的预置岗位只读，旧自建成员保留原上限。团队授权不能扩大本人能力。
+        default = "read" if member.builtin else member.tool_mode
+        requested = agent.member_modes.get(member_id, default)
+        if requested != "edit" or agent.tool_mode == "read":
+            member = replace(member, tool_mode="read")
+        if requested == "brief":
+            # 空工具清单在旧助手上代表继承，必须显式标记为只接收领导交接。
+            member = replace(member, handoff_only=True, tool_ids=(), skill_ids=(), use_project_memory=False)
+        duty = agent.member_duties.get(member_id)
+        if duty:
+            member = replace(member, description=duty, persona=member.persona + "\n本团队职责：" + duty)
         members.append(member)
     return members
 
@@ -382,7 +446,7 @@ def _validate_team(conn, user_id, agent_id, member_ids, data_dir=""):
     for member_id in ids:
         if member_id == agent_id:
             raise AgentError("invalid_team_member", "不能把自己加为团队成员", "teamMemberIds")
-        member = get_agent(conn, user_id, member_id)
+        member = _member(conn, user_id, member_id)
         if member is None:
             raise AgentError("invalid_team_member", f"团队成员不存在：{member_id}", "teamMemberIds")
         if not member.enabled:
@@ -423,14 +487,16 @@ def create_agent(conn, user_id, body, data_dir=""):
     skills = _clean_skills(conn, user_id, body.get("skillIds", _SKILL_ALL))
     model_key = _clean_model_key(data_dir, body.get("modelKey"))
     team_ids = _validate_team(conn, user_id, agent_id, body.get("teamMemberIds"), data_dir)
+    modes = _member_modes(body, team_ids)
+    duties = _member_duties(body, team_ids)
     now = _db_now()
     with _tx(conn):
         conn.execute(
             "INSERT INTO assistant_agents (user_id, agent_id, name, description, persona, tool_mode, "
             "tool_ids_json, skill_ids_json, model_key, team_member_ids_json, builtin, enabled, "
-            "sort_order, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "sort_order, created_at, updated_at, member_modes_json, member_duties_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (user_id, agent_id, name, description, persona, tool_mode, json.dumps(tool_ids),
-             json.dumps(skills), model_key, json.dumps(team_ids), 0, 1, 100, now, now))
+             json.dumps(skills), model_key, json.dumps(team_ids), 0, 1, 100, now, now, json.dumps(modes), json.dumps(duties)))
     return get_agent(conn, user_id, agent_id)
 
 
@@ -459,27 +525,29 @@ def update_agent(conn, user_id, agent_id, body, data_dir=""):
     elif current.builtin:
         if tool_mode == "director":
             raise AgentError("agent_builtin_locked_field", "预设助手不能获得导演权限", "toolMode")
-        if team_input:
+        if team_input != list(current.team_member_ids):
             raise AgentError("agent_builtin_locked_field", "预设助手不能编成团队；请先复制为自定义助手",
                              "teamMemberIds")
         tool_ids = _clean_tool_ids(conn, data_dir, tool_mode, tool_ids_input)
-        team_ids = []
+        team_ids = list(current.team_member_ids)
     else:
         if tool_mode == "director":
             raise AgentError("invalid_agent", "自定义助手不能获得导演权限", "toolMode")
         tool_ids = _clean_tool_ids(conn, data_dir, tool_mode, tool_ids_input)
         team_ids = _validate_team(conn, user_id, agent_id, team_input, data_dir)
     _check_name(conn, user_id, agent_id, name)
+    modes = _member_modes(body, team_ids, current.member_modes)
+    duties = _member_duties(body, team_ids, current.member_duties)
     skills = _clean_skills(conn, user_id, body.get("skillIds", current.skill_ids))
     model_key = _clean_model_key(data_dir, body.get("modelKey", current.model_key))
     now = _db_now()
     with _tx(conn):
         conn.execute(
             "UPDATE assistant_agents SET name=?, description=?, persona=?, tool_mode=?, tool_ids_json=?, "
-            "skill_ids_json=?, model_key=?, team_member_ids_json=?, enabled=?, updated_at=? "
+            "skill_ids_json=?, model_key=?, team_member_ids_json=?, member_modes_json=?, member_duties_json=?, enabled=?, updated_at=? "
             "WHERE user_id=? AND agent_id=?",
             (name, description, persona, tool_mode, json.dumps(tool_ids), json.dumps(skills),
-             model_key, json.dumps(team_ids), int(enabled), now, user_id, agent_id))
+             model_key, json.dumps(team_ids), json.dumps(modes), json.dumps(duties), int(enabled), now, user_id, agent_id))
     return get_agent(conn, user_id, agent_id)
 
 
@@ -517,7 +585,7 @@ def turn_snapshot(conn, user_id, agent, members=None):
             "teamMemberIds": list(agent.team_member_ids),
             "members": [{"agentId": m.agent_id, "name": m.name, "description": m.description,
                          "toolMode": m.tool_mode, "toolIds": list(m.tool_ids),
-                         "skillIds": m.skill_ids}
+                         "skillIds": m.skill_ids, **({"handoffOnly": True} if m.handoff_only else {})}
                         for m in members]}
     if agent.design_version:
         body.update(designVersion=list(agent.design_version), persona=agent.persona,

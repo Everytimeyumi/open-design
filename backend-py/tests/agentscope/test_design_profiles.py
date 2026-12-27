@@ -70,7 +70,7 @@ def test_capabilities(mode, plan, member):
         assert "canvas.generation.submit" not in result
         if member:
             assert result <= {"canvas.get", "asset.get", "skill.get"}
-        if plan or mode == "read-only" or member or card.get("mode") == "read":
+        if plan or mode == "read-only" or member or card["kind"] == "team" and cards[card["lead"]]["mode"] == "read":
             assert "canvas.generation.propose" not in result
             assert "canvas.node.update" not in result
         assert profiles.capabilities(cards, card["id"], mode, policy="allowlist", allowed=[]) == set()
@@ -104,7 +104,7 @@ def test_direct_design_scope(db):
     assert scope.allows(ops["canvas.get"], b'{"canvasId":"other"}')
     assert scope.allows(ops["canvas.nodes.create"], b'{"canvasId":"c","nodes":[{"type":"video"}]}')
     assert not DesignScope(AssistantScope("c", plan_mode=True), agent, [], dict).visible(ops["canvas.node.update"])
-    assert not DesignScope(AssistantScope("c"), agent_registry.require_agent(db, "a", "od_review"),
+    assert DesignScope(AssistantScope("c"), agent_registry.require_agent(db, "a", "od_review"),
                            [], dict).visible(ops["canvas.node.update"])
 
 
@@ -133,14 +133,20 @@ def test_media_review_never_claims_observation(tmp_path, monkeypatch):
 
 
 def test_empty_policy_never_means_all(db):
-    profiles.save_override(db, "a", "od_general", 0, {"allowedOps": []})
+    private = profiles.create(db, "a", {"name": "副本", "copyFrom": "od_general", "revision": 0})
+    profiles.save_override(db, "a", private, 0, {"allowedOps": []})
     cards = profiles.resolve(db, "a")
-    assert not profiles.runtime_agent(cards, "od_general").tool_ids
+    assert not profiles.runtime_agent(cards, private).tool_ids
     assert profiles.runtime_agent(cards, "od_brand").tool_ids
+    profiles.save_override(db, "a", private, 1, {"allowedOps": ["canvas.node.update"]})
+    assert profiles.runtime_agent(profiles.resolve(db, "a"), private).tool_ids == ("canvas.node.update",)
     with pytest.raises(ValueError):
-        profiles.save_override(db, "a", "od_review", 0, {"allowedOps": ["canvas.node.update"]})
-    with pytest.raises(ValueError):
-        profiles.save_override(db, "a", "od_general", 1, {"allowedOps": ["builtin:Bash"]})
+        profiles.save_override(db, "a", private, 2, {"allowedOps": ["builtin:Bash"]})
+    for key in ("od_general", "od_review"):
+        profiles.save_override(db, "a", key, 0, {"allowedOps": []})
+        current = profiles.resolve(db, "a")
+        assert {"canvas.nodes.create", "canvas.generation.propose"} <= set(profiles.runtime_agent(current, key).tool_ids)
+        assert not profiles.runtime_agent(current, key, as_member=True).tool_ids
 
 
 def test_slot_order(db):
@@ -170,7 +176,7 @@ def test_role_contracts(key, scenario):
     ops = build_ops_registry().ops
     if scenario == "example":
         prompt = assistant_chat.system_prompt_for_turn("c", agent=agent, selected_node_ids=["n"])
-        assert cards[key]["example"].strip() and cards[key]["boundary"] in prompt
+        assert cards[key]["example"].strip() and cards[key].get("soloBoundary", cards[key]["boundary"]) in prompt
         assert cards[key]["prompt"] in prompt
         assert scope.visible(ops["canvas.get"])
     else:
@@ -219,7 +225,7 @@ def test_selected_drafts_connections_and_media_scope(db, tmp_path):
     assert not denied("node.configure", nodeId="i", kind="image", patch={"prompt": "近景"})
     assert denied("node.configure", nodeId="i", kind="image", patch={"pluginData": {}})
     assert denied("node.configure", nodeId="i", kind="video", patch={"prompt": "近景"})
-    scope.agent = profiles.runtime_agent(cards, "od_copy")
+    scope.agent = profiles.runtime_agent(cards, "od_copy", as_member=True)
     assert denied("nodes.create", nodes=[{"type": "image"}])
     assert denied("node.move", nodeId="t", position={"x": 1, "y": 2})
 
@@ -289,7 +295,7 @@ def test_all_design_tools_match_actual_registry_caps(tmp_path, mode, plan):
             assert not any(registry.ops[t].submits_generation for t in exposed)
             if effective == "read-only" or plan or agent.tool_mode == "read":
                 assert not exposed & WRITES
-            if not storyboard or "F" not in card["tools"]:
+            if not storyboard or (card["kind"] == "team" and "F" not in card["tools"]):
                 assert not exposed & STORYBOARD
             for slot in card.get("slots", [])[1:]:
                 member = profiles.capabilities(cards, slot["id"], mode, plan=plan, member=True)
@@ -306,3 +312,57 @@ def test_saved_revision_scoped_to_owner_and_template(db, monkeypatch):
     assert profiles.saved_revision(db, "c", "od_team_brand", 1) is None
     monkeypatch.setenv("OPENDESIGN_DESIGN_TEAMS", "0")
     assert profiles.saved_revision(db, "a", "od_team_brand", 1) is None
+
+def test_solo_and_team_overrides(db):
+    from opendesign_backend.domains.assistant_engine import agent_registry as registry
+    cards = profiles.resolve(db, "a")
+    for key, card in cards.items():
+        if card["kind"] == "agent":
+            assert "canvas.generation.propose" in profiles.runtime_agent(cards, key).tool_ids
+    for mode in ("read", "edit"):
+        team = registry.create_agent(db, "a", {"name": mode, "teamMemberIds": ["visual-analyst", "od_copy"],
+            "memberModes": {"visual-analyst": mode, "od_copy": mode}})
+        saved = registry.update_agent(db, "a", team.agent_id, {"description": "改名不丢权限"})
+        assert [m.tool_mode for m in registry.resolve_team(db, "a", saved)] == [mode, mode]
+    assert registry.require_agent(db, "a", "visual-analyst").tool_mode == "edit"
+    for invalid in ({"od_copy": "director"}, {"unknown": "edit"}, []):
+        with pytest.raises(registry.AgentError):
+            registry.update_agent(db, "a", team.agent_id, {"memberModes": invalid})
+    key = profiles.create(db, "a", {"name": "我的团队", "lead": "od_creative", "members": ["od_copy"]})
+    profiles.save_override(db, "a", key, 0, {"memberAccess": {"od_copy": "brief"}})
+    assert profiles.resolve(db, "a")[key]["memberAccess"] == {"od_copy": "brief"}
+    with pytest.raises(ValueError):
+        profiles.save_override(db, "a", key, 1, {"memberAccess": {"od_copy": "edit"}})
+
+
+def test_team_specific_duties(db):
+    from opendesign_backend.domains.assistant_engine import agent_registry as registry
+    team = registry.create_agent(db, "a", {"name": "作图", "teamMemberIds": ["od_visual"],
+        "memberModes": {"od_visual": "edit"}, "memberDuties": {"od_visual": "仅画封面"}})
+    member, = registry.resolve_team(db, "a", team)
+    assert "仅画封面" in member.persona and member.tool_mode == "edit"
+    assert "仅画封面" not in registry.require_agent(db, "a", "od_visual").persona
+    with pytest.raises(registry.AgentError):
+        registry.update_agent(db, "a", team.agent_id, {"memberDuties": {"od_ui": "未加入"}})
+    saved = registry.update_agent(db, "a", team.agent_id, {"teamMemberIds": ["od_ui"]})
+    assert not saved.member_duties
+    db.execute("UPDATE assistant_agents SET agent_id='design-studio',builtin=1,team_member_ids_json='[]' WHERE agent_id=?", (team.agent_id,))
+    db.commit()
+    old = registry.update_agent(db, "a", "design-studio", {"memberModes": {"od_visual": "edit"},
+        "memberDuties": {"od_visual": "调整配色"}})
+    visual = next(m for m in registry.resolve_team(db, "a", old) if m.agent_id == "od_visual")
+    assert visual.tool_mode == "edit" and "调整配色" in visual.persona
+
+
+def test_brief_only_legacy_member_cannot_inherit_tools(db):
+    from opendesign_backend.domains.assistant_engine import agent_registry as registry, assistant_chat
+    for key in ("visual-analyst", "od_strategy"):
+        team = registry.create_agent(db, "a", {"name": key, "teamMemberIds": [key],
+                                              "memberModes": {key: "brief"}})
+        member, = registry.resolve_team(db, "a", team)
+        assert member.handoff_only and not member.tool_ids and member.tool_mode == "read"
+        assert assistant_chat._agent_tool_specs(None, db, "", "a", "s", "t", None, None, member,
+            mode="read-only", plan_mode=False, allow_generation=False, allow_proposals=False) == []
+        assert "不读取画布" in assistant_chat.system_prompt_for_turn("c", agent=member, role="member")
+        assert registry.turn_snapshot(db, "a", team)["members"][0]["handoffOnly"]
+        assert not registry.require_agent(db, "a", key).handoff_only

@@ -2,7 +2,7 @@ import { Button, Select, Tooltip } from "antd";
 import { ArrowUp, Square, X, Paperclip, Sparkles, ListTodo } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { CanvasResourceMentionTextarea } from "@/components/canvas/canvas-resource-mention-textarea";
+import { CanvasResourceMentionTextarea, type MemberMention } from "@/components/canvas/canvas-resource-mention-textarea";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { AssistantPermissionMode } from "@/services/api/agent-assistant";
 import { PERMISSION_RANK, type AssistantPermissionCeiling } from "@/services/api/assistant-agents";
@@ -39,6 +39,8 @@ type Props = {
     onFiles?: (files: File[]) => void;
     onOpenSkills?: () => void;
     onOpenReferences?: () => void;
+    memberMentions?: MemberMention[];
+    memberPicker?: React.ReactNode;
     inputContent?: React.ReactNode;
     /** 输入框底部模型旁的上下文用量入口。 */
     contextUsage?: React.ReactNode;
@@ -73,6 +75,7 @@ export function CanvasAssistantComposer({
     onFiles,
     onOpenSkills,
     onOpenReferences,
+    memberPicker, memberMentions,
     inputContent,
     contextUsage,
     permissionMode = "canvas",
@@ -101,7 +104,7 @@ export function CanvasAssistantComposer({
     const permissionHint = permissionLocked
         ? "本轮权限已固定，结束后可更改"
         : teamAgent
-          ? "团队成员只读，结果由负责人汇总"
+          ? "团队成员按分工协作，结果由负责人汇总"
           : permissionCeiling === "read-only"
             ? "这位助手只读，不会改动画布"
             : permissionCeiling === "canvas"
@@ -126,6 +129,7 @@ export function CanvasAssistantComposer({
 
             <div className="canvas-assistant-input" style={{ height: height + 14 }}>
                 <CanvasResourceMentionTextarea
+                    memberMentions={memberMentions}
                     ref={textareaRef}
                     value={value}
                     references={references}
@@ -152,6 +156,7 @@ export function CanvasAssistantComposer({
             <div className="canvas-assistant-composer-tools">
                 {onFiles ? <Tooltip title="添加参考素材"><Button type="text" size="small" aria-label="添加参考素材" disabled={disabled || inputBusy} icon={<Paperclip size={15} />} onClick={() => fileInput.current?.click()} /></Tooltip> : null}
                 {onOpenSkills ? <Tooltip title="选择技能"><Button type="text" size="small" aria-label="选择技能" disabled={disabled} icon={<Sparkles size={15} />} onClick={onOpenSkills} /></Tooltip> : null}
+                {memberPicker}
                 {onOpenReferences ? <Button type="text" size="small" disabled={disabled} onClick={onOpenReferences}>画布素材</Button> : null}
             </div>
             <div className="canvas-assistant-composer-footer">

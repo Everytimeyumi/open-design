@@ -4,9 +4,10 @@ import { useMemo, useRef, useState } from "react";
 
 import { AgentAvatar, AgentBadge, AgentStack } from "@/components/assistant/agent-identity";
 import type { AssistantAgent } from "@/services/api/assistant-agents";
-import { AGENT_KIND_LABEL } from "@/services/api/assistant-agents";
+import { AGENT_KIND_LABEL, accessLabel, teamRoster } from "@/services/api/assistant-agents";
 
 type Props = {
+    separateAvatar?: boolean;
     agents: AssistantAgent[];
     selected: AssistantAgent | null;
     selectedId: string;
@@ -22,27 +23,15 @@ type Props = {
 };
 
 function memberCount(agent: AssistantAgent) {
-    return agent.teamMemberIds.length;
-}
-
-function designAccess(agent: AssistantAgent) {
-    if (!agent.designInfo) return null;
-    if (!agent.toolIds.length) return "仅咨询";
-    const edit = agent.toolIds.some((id) => id.startsWith("canvas.") && id !== "canvas.get");
-    return edit ? "需确认写入" : "只读";
+    return teamRoster(agent).length;
 }
 
 function secondLine(agent: AssistantAgent | null) {
-    if (!agent) return "创作助手";
-    if (agent.designInfo && agent.kind !== "team") return [agent.designInfo.category, designAccess(agent)].filter(Boolean).join(" · ");
-    if (agent.kind === "team") return `助手团队 · ${memberCount(agent)} 位成员 · 成员只读`;
-    if (agent.kind === "director") return "创作助手 · 可编辑与生成";
-    const scope = agent.kind === "preset" ? "预置助手" : "我的助手";
-    return agent.toolMode === "read" ? `${scope} · 只读` : `${scope} · 可编辑画布`;
+    return agent ? accessLabel(agent) : "创作助手";
 }
 
 /** 侧栏标题位的助手身份与切换器；切换只影响下一条消息。 */
-export function CanvasAssistantAgentPicker({ agents, selected, selectedId, loading, error, disabled, streaming, runningDelegations = 0, onSelect, onCreate, onManage, onReload }: Props) {
+export function CanvasAssistantAgentPicker({ separateAvatar, agents, selected, selectedId, loading, error, disabled, streaming, runningDelegations = 0, onSelect, onCreate, onManage, onReload }: Props) {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState("");
     const searchRef = useRef<HTMLInputElement>(null);
@@ -51,8 +40,8 @@ export function CanvasAssistantAgentPicker({ agents, selected, selectedId, loadi
     const filtered = useMemo(() => {
         const keyword = query.trim().toLowerCase();
         return keyword ? enabled.filter((agent) => [agent.name, agent.description, agent.designInfo?.example, agent.designInfo?.category,
-            agent.toolIds?.join(" ")].join(" ").toLowerCase().includes(keyword)) : enabled;
-    }, [enabled, query]);
+            agent.toolIds?.join(" "), ...teamRoster(agent).map(id => agents.find(a => a.agentId === id)?.name)].join(" ").toLowerCase().includes(keyword)) : enabled;
+    }, [agents, enabled, query]);
     const director = filtered.filter((agent) => agent.kind === "director");
     const presets = filtered.filter((agent) => agent.kind === "preset" && agent.agentId !== "od_general");
     const mine = filtered.filter((agent) => agent.kind === "custom");
@@ -60,8 +49,7 @@ export function CanvasAssistantAgentPicker({ agents, selected, selectedId, loadi
     const hasCustom = enabled.some((agent) => agent.kind === "custom");
 
     const row = (agent: AssistantAgent) => {
-        const count = memberCount(agent);
-        const members = agent.teamMemberIds
+        const members = teamRoster(agent)
             .map((id) => agents.find((item) => item.agentId === id))
             .filter((item): item is AssistantAgent => Boolean(item))
             .map((item) => ({ agentId: item.agentId, name: item.name }));
@@ -72,7 +60,7 @@ export function CanvasAssistantAgentPicker({ agents, selected, selectedId, loadi
                     <span className="canvas-assistant-picker-row-name">{agent.name}</span>
                     <span className="canvas-assistant-picker-row-meta">
                         {AGENT_KIND_LABEL[agent.kind]}
-                        {agent.kind === "team" ? (count ? ` · ${count} 人 · 成员只读` : " · 没有可用成员") : agent.designInfo ? " · " + designAccess(agent) : agent.toolMode === "read" ? " · 只读" : agent.toolMode === "edit" ? " · 可编辑" : " · 可编辑/生成"}
+                        {" · " + accessLabel(agent)}
                     </span>
                 </span>
                 {agent.agentId === selectedId ? <Check className="size-3.5 shrink-0" aria-hidden="true" /> : null}
@@ -129,18 +117,18 @@ export function CanvasAssistantAgentPicker({ agents, selected, selectedId, loadi
         : secondLine(selected);
     const avatar = selected
         ? selected.kind === "team"
-            ? <AgentStack size={28} members={selected.teamMemberIds.map((id) => agents.find((agent) => agent.agentId === id)).filter((agent): agent is AssistantAgent => Boolean(agent)).map((agent) => ({ agentId: agent.agentId, name: agent.name }))} />
+            ? <AgentStack size={28} members={teamRoster(selected).map((id) => agents.find((agent) => agent.agentId === id)).filter((agent): agent is AssistantAgent => Boolean(agent)).map((agent) => ({ agentId: agent.agentId, name: agent.name }))} />
             : <AgentAvatar agentId={selected.agentId} name={selected.name} kind={selected.kind} size={28} />
         : <AgentAvatar agentId={selectedId} name="openDesign" kind="preset" size={28} />;
 
     const button = (
         <button type="button" className="canvas-assistant-identity" aria-label="选择助手" disabled={disabled} aria-haspopup="dialog" aria-expanded={open} title={disabled ? "当前回复结束后可切换" : "选择这个对话使用的助手"}>
-            {avatar}
+            {!separateAvatar && avatar}
             <span className="canvas-assistant-identity-text">
                 <span className="canvas-assistant-identity-name">{selected?.name || (loading ? "读取助手…" : "请选择助手")}</span>
                 <span className="canvas-assistant-identity-detail" aria-live="polite">{statusLine}</span>
             </span>
-            {selected ? <AgentBadge kind={selected.kind} builtin={selected.builtin} memberCount={selected.kind === "team" ? memberCount(selected) : undefined} /> : null}
+            {selected && !separateAvatar ? <AgentBadge kind={selected.kind} builtin={selected.builtin} memberCount={selected.kind === "team" ? memberCount(selected) : undefined} /> : null}
             <ChevronDown className="size-3.5 shrink-0" aria-hidden="true" />
         </button>
     );
@@ -151,7 +139,7 @@ export function CanvasAssistantAgentPicker({ agents, selected, selectedId, loadi
         <Popover
             trigger="click"
             open={open}
-            onOpenChange={(next) => { setOpen(next); if (next) requestAnimationFrame(() => searchRef.current?.focus()); else setQuery(""); }}
+            onOpenChange={(next) => { setOpen(next); if (next) { onReload(); requestAnimationFrame(() => searchRef.current?.focus()); } else setQuery(""); }}
             placement="bottomLeft"
             arrow={false}
             content={panel}

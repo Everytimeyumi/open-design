@@ -11,12 +11,17 @@ import { CanvasNodeType } from "@/types/canvas";
 import { mentionMenuPosition, referencePreviewUrl } from "./canvas-mention-editable-dom";
 import { useResolvedCanvasResourceReferences } from "./use-resolved-canvas-resource-references";
 
-export function MentionMenu({ anchor, connectedReferences, assetReferences, filteredReferences, query, cursorOffset, activeReferenceId, preferredWidth, onQueryChange, onClose, onSelect, onNavigate, nodeSectionLabel, replacing }: {
+import type { MemberMention } from "./canvas-resource-mention-textarea";
+
+export function MentionMenu({ members = [], activeMember, onMember, anchor, connectedReferences, assetReferences, filteredReferences, query, cursorOffset, activeReferenceId, preferredWidth, onQueryChange, onClose, onSelect, onNavigate, nodeSectionLabel, replacing }: {
     replacing?: boolean;
     nodeSectionLabel: string;
     anchor: HTMLElement;
     connectedReferences: CanvasResourceReference[];
     assetReferences: CanvasResourceReference[];
+    members?: MemberMention[];
+    activeMember?: string;
+    onMember?: (member: MemberMention) => void;
     filteredReferences: CanvasResourceReference[];
     query: string;
     cursorOffset: number;
@@ -135,6 +140,11 @@ export function MentionMenu({ anchor, connectedReferences, assetReferences, filt
                             onNavigate?.("up");
                             return;
                         }
+                        if ((event.key === "Enter" || event.key === "Tab") && members.length && !activeReferenceId && (!category || query)) {
+                            event.preventDefault();
+                            onMember?.(members.find(m => m.key === activeMember) ?? members[0]);
+                            return;
+                        }
                         if ((event.key === "Enter" || event.key === "Tab") && filteredReferences.length) {
                             event.preventDefault();
                             const active = filteredReferences.find((item) => item.id === activeReferenceId);
@@ -144,8 +154,15 @@ export function MentionMenu({ anchor, connectedReferences, assetReferences, filt
                 />
             </div>
             <div className="canvas-resource-mention-scroll thin-scrollbar">
+                {members.length > 0 && (!category || query) && <section className="canvas-resource-mention-section">
+                    <h4><span>团队成员</span><small>{members.length}</small></h4>
+                    {members.map(member => <button type="button" key={member.key}
+                        className={"canvas-resource-mention-item" + (member.key === activeMember ? " is-active" : "")}
+                        onMouseDown={event => event.preventDefault()}
+                        onClick={() => onMember?.(member)}>{member.label}</button>)}
+                </section>}
                 {query ? (
-                    <MentionReferenceList references={visibleReferences} activeReferenceId={activeReferenceId} onSelect={selectReference} />
+                    (visibleReferences.length > 0 || !members.length) && <MentionReferenceList references={visibleReferences} activeReferenceId={activeReferenceId} onSelect={selectReference} />
                 ) : category ? (
                     <>
                         <button

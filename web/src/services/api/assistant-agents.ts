@@ -3,9 +3,11 @@ import { http } from "./request";
 
 export type AssistantToolMode = "read" | "edit" | "director";
 
+export type MemberModes = Record<string, "brief" | "read" | "edit">;
+
 export type AssistantAgent = {
     agentId: string;
-    designInfo?: { example: string; category?: string; boundary?: string; unavailable: string[]; firstModel?: string };
+    designInfo?: { plan?: TeamPlan; lead?: string; memberMode?: "read" | "edit"; example: string; category?: string; boundary?: string; unavailable: string[]; firstModel?: string };
     name: string;
     description: string;
     persona: string;
@@ -14,6 +16,8 @@ export type AssistantAgent = {
     /** "*" 表示全部技能；数组是白名单。 */
     skillIds: "*" | string[];
     modelKey: string;
+    memberModes?: MemberModes;
+    memberDuties?: Record<string, string>;
     teamMemberIds: string[];
     builtin: boolean;
     enabled: boolean;
@@ -31,6 +35,8 @@ export type AssistantAgentDraft = {
     toolIds?: string[];
     skillIds?: "*" | string[];
     modelKey?: string;
+    memberModes?: MemberModes;
+    memberDuties?: Record<string, string>;
     teamMemberIds?: string[];
     enabled?: boolean;
 };
@@ -50,9 +56,19 @@ export type AssistantAgentOptions = {
     maxTeamMembers: number;
 };
 
-export async function listAssistantAgents(): Promise<AssistantAgent[]> {
-    const data = await withAssistantUiSession((config) => http.get<{ agents: AssistantAgent[] }>("/assistant/agents", config));
-    return data.agents;
+/** 画布与管理页共用版本化目录，停用项只在管理页可编辑。 */
+export const listAssistantAgents = listCanvasAssistants;
+
+export function teamRoster(agent: AssistantAgent) {
+    return agent.designInfo?.lead ? [agent.designInfo.lead, ...agent.teamMemberIds] : agent.teamMemberIds;
+}
+
+export function accessLabel(agent: AssistantAgent) {
+    if (agent.kind === "team") return `按分工协作 · ${teamRoster(agent).length} 人`;
+    if (agent.designInfo && !agent.toolIds.length) return "仅咨询";
+    if (agent.toolMode === "read" || (agent.designInfo && !agent.toolIds.some(id => id.startsWith("canvas.") && id !== "canvas.get"))) return "只读";
+    if (agent.designInfo && !agent.toolIds.includes("canvas.generation.propose")) return "可编辑";
+    return "可编辑与生成";
 }
 
 export async function listAssistantAgentOptions(): Promise<AssistantAgentOptions> {
@@ -125,6 +141,7 @@ export type DesignProfile = {
     changes?: Record<string, unknown>;
     defaults?: Record<string, unknown>;
     allowedSkills?: string[];
+    skillLabels?: Record<string, string>;
     optional?: string[];
     useProjectMemory?: boolean;
     stageEdits?: DesignStageEdits;
@@ -138,10 +155,14 @@ export type DesignProfile = {
     allowedOps?: string[];
     limits?: [number, number];
     memberOrder?: string[];
+    memberAccess?: Record<string, "brief" | "canvas" | "reference" | "read">;
+    memberDuties?: Record<string, string>;
+    leadAccess?: "read" | "edit" | "generate";
+    soloBoundary?: string;
     unavailable: string[];
 };
 
-export async function saveDesignProfile(profile: DesignProfile, changes: Pick<DesignProfile, "name" | "persona" | "enabled" | "modelKey" | "allowedOps" | "memberOrder" | "stageEdits" | "allowedSkills" | "useProjectMemory" | "limits" | "lead" | "members"> | null) {
+export async function saveDesignProfile(profile: DesignProfile, changes: Pick<DesignProfile, "name" | "persona" | "enabled" | "modelKey" | "allowedOps" | "memberAccess" | "leadAccess" | "memberDuties" | "memberOrder" | "stageEdits" | "allowedSkills" | "useProjectMemory" | "limits" | "lead" | "members"> | null) {
     const payload = { schemaVersion: 1, revision: profile.revision, ...(changes ? { changes } : { reset: true }) };
     return withAssistantUiSession((config) =>
         http.put<{ revision: number }>(`/assistant/agents/${encodeURIComponent(profile.id)}`, payload, config));
@@ -155,7 +176,26 @@ export async function listCanvasAssistants(): Promise<AssistantAgent[]> {
     return data.agents;
 }
 
+export type DirectionQuestion = {
+    id: string; label: string; required: boolean; multiple: boolean; allowCustom: boolean;
+    recommended: string[]; reason: string;
+    options: { id: string; label: string; colors: string[] }[];
+};
+
+export type TeamPlan = {
+    version: string;
+    stages: { key: string; owner: string; ownerId: string; task: string; depends: string[] }[];
+    outputs: Record<string, string[]>;
+};
+
 export type DesignRun = {
+    canStartSequence?: boolean;
+    canStartBalanced?: boolean;
+    continueFrom?: { turnId: string; mode: "balanced" | "auto" } | null;
+    plannedOutputs?: string[] | null;
+    manualPause?: boolean;
+    requirements?: string;
+    questions?: DirectionQuestion[];
     runId: string;
     revision: number;
     decision?: { version: number; choice: string; directionId?: string | null } | null;
@@ -163,7 +203,8 @@ export type DesignRun = {
     limits?: [number, number] | null;
     pendingAttempt?: { stage: string; turnId: string; active: boolean } | null;
     directions?: Record<string, string> | null;
-    invalidDraft?: { key: string; error: string; version: number; retry: boolean } | null;
+    reviewRetry?: boolean;
+    invalidDraft?: { key: string; error: string; version: number; truncated?: boolean; retry: boolean } | null;
     rejected?: { gate: string; version: number; reason: string } | null;
     gate?: "direction" | "page" | null;
     state: "ready" | "waiting_user" | "done" | "blocked" | "needs_revision" | "cancelled";
@@ -172,15 +213,17 @@ export type DesignRun = {
         error?: string;
         summary?: string;
         unverified?: string[];
-        issues?: { issueId: string; artifactId: string; version: number; location: string; evidence: string;
+        issues?: { acceptedReason?: string; issueId: string; artifactId: string; version: number; location: string; evidence: string;
             severity: "blocker" | "suggestion"; owner: string; fix: string; recheck: string; requirement: string }[];
     } | null;
-    usage?: { stage: string; version?: number; requests: number; toolSteps: number; durationMs: number | null; turnId: string;
+    usage?: { baseVersion?: number; intent?: "consult"; stage: string; recovery?: "continue" | "repair"; version?: number; requests: number; toolSteps: number; durationMs: number | null; turnId: string;
         inputs?: { modelKey: string; mode: string; tools: string[]; stages: Record<string, number>; nodeIds: string[]; assetIds: string[];
             ruleRevision?: number | null; pins: { skillId: string; versionId: string; contentHash: string }[] };
         status?: "done" | "invalid" | "interrupted" | "budget" | "timeout" | "cancelled" | "paused" | "failed" }[];
     outputOptions?: string[];
-    stages: { key: string; task: string; owner: string; modelKey?: string; version?: number; historyOnly?: boolean; ready: boolean }[];
+    outputPlans?: Record<string, string[]>;
+    reworkImpact?: Record<string, string[]>;
+    stages: { key: string; task: string; owner: string; ownerId?: string; depends?: string[]; modelKey?: string; version?: number; historyOnly?: boolean; ready: boolean }[];
 };
 
 export function readDesignRun(canvasId: string, sessionId: string, designTeam: string) {

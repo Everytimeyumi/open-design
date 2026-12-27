@@ -1,15 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { App, Button, Checkbox, Input, Radio, Select, Switch } from "antd";
-import { Crown, Eye, Lock, Pencil, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 
 import { AgentAvatar, AgentBadge } from "@/components/assistant/agent-identity";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { assistantModelOptions } from "@/lib/assistant-model";
-import { cn } from "@/lib/utils";
 import {
     agentPermissionCeiling,
+    teamRoster,
+    type MemberModes,
     createAssistantAgent,
     deleteAssistantAgent,
     updateAssistantAgent,
@@ -29,7 +29,7 @@ export type AgentEditorSeed = {
     mode: "create" | "edit";
     agent: AssistantAgent | null;
     draft?: Partial<AssistantAgentDraft>;
-    /** 从「组建团队」进入时只影响标题与头像，保存后按是否含成员自动归类。 */
+    /** 从「组建团队」进入时要求选择至少一名成员。 */
     team?: boolean;
 };
 
@@ -56,6 +56,8 @@ type FormState = {
     skillIds: string[];
     modelKey: string;
     teamMemberIds: string[];
+    memberModes: MemberModes;
+    memberDuties: Record<string, string>;
     enabled: boolean;
 };
 
@@ -63,12 +65,6 @@ const NAME_MAX = 40;
 const DESCRIPTION_MAX = 200;
 const PERSONA_MAX = 2000;
 const MAX_TEAM_MEMBERS = 8;
-
-const MODE_OPTIONS: { mode: AssistantToolMode; icon: typeof Eye; title: string; description: string }[] = [
-    { mode: "read", icon: Eye, title: "只读", description: "查看画布和素材，不修改。" },
-    { mode: "edit", icon: Pencil, title: "可编辑画布", description: "可修改当前画布；不能生成图片或视频。" },
-    { mode: "director", icon: Crown, title: "导演", description: "可修改画布，并提出图片/视频生成，需你确认后执行。" },
-];
 
 const TOOL_GROUP_LABEL: Record<string, string> = {
     canvas: "画布",
@@ -98,6 +94,8 @@ function formFrom(seed: AgentEditorSeed): FormState {
         allSkills: skillIds === "*",
         skillIds: skillIds === "*" ? [] : [...skillIds],
         modelKey: draft.modelKey ?? agent?.modelKey ?? "",
+        memberDuties: draft.memberDuties ?? agent?.memberDuties ?? {},
+        memberModes: draft.memberModes ?? agent?.memberModes ?? {},
         teamMemberIds: draft.teamMemberIds ?? agent?.teamMemberIds ?? [],
         enabled: draft.enabled ?? agent?.enabled ?? true,
     };
@@ -134,7 +132,8 @@ export function AgentEditorDrawer({ open, seed, agents, options, optionsLoading,
     const editing = Boolean(agent);
     const teamIntent = !agent && Boolean(seed.team);
     const isDirector = agent?.kind === "director";
-    const isPreset = agent?.kind === "preset";
+    const isTeam = teamIntent || agent?.kind === "team" || form.teamMemberIds.length > 0;
+    const memberships = agent ? agents.filter(a => teamRoster(a).includes(agent.agentId)) : [];
     const canEditTeam = !agent?.builtin;
     const dirty = JSON.stringify(form) !== baseline;
     const maxMembers = options?.maxTeamMembers ?? MAX_TEAM_MEMBERS;
@@ -176,6 +175,20 @@ export function AgentEditorDrawer({ open, seed, agents, options, optionsLoading,
         setForm((current) => ({ ...current, toolMode: mode }));
     };
 
+    const changeMembers = (ids: string[]) => {
+        setForm(current => {
+            const memberModes: MemberModes = {};
+            for (const id of ids) {
+                // 保留旧团队成员原权限，新增成员默认只读。
+                const member = agents.find(item => item.agentId === id);
+                const existingEditor = current.teamMemberIds.includes(id) && !member?.builtin && member?.toolMode === "edit";
+                memberModes[id] = current.memberModes[id] ?? (existingEditor ? "edit" : "read");
+            }
+            return { ...current, teamMemberIds: ids, memberModes,
+                memberDuties: Object.fromEntries(Object.entries(current.memberDuties).filter(([id]) => ids.includes(id))) };
+        });
+    };
+
     const requestClose = () => {
         if (saving || deleting) return;
         if (!dirty) {
@@ -207,6 +220,10 @@ export function AgentEditorDrawer({ open, seed, agents, options, optionsLoading,
             setFormError("这个名称已经被别的助手使用了。");
             return;
         }
+        if ((teamIntent || agent?.kind === "team") && !form.teamMemberIds.length) {
+            setFormError("请至少添加一位团队成员。");
+            return;
+        }
         if (form.teamMemberIds.length > maxMembers) {
             setFormError(`团队最多 ${maxMembers} 位成员。`);
             return;
@@ -222,6 +239,8 @@ export function AgentEditorDrawer({ open, seed, agents, options, optionsLoading,
             skillIds: form.allSkills ? "*" : form.skillIds,
             modelKey: form.modelKey,
             teamMemberIds: canEditTeam ? form.teamMemberIds : (agent?.teamMemberIds ?? []),
+            memberDuties: form.memberDuties,
+            memberModes: Object.fromEntries(Object.entries(form.memberModes).filter(([id]) => form.teamMemberIds.includes(id))),
             enabled: isDirector ? true : form.enabled,
         };
         try {
@@ -270,7 +289,7 @@ export function AgentEditorDrawer({ open, seed, agents, options, optionsLoading,
         <div className="assistant-editor-title">
             {agent ? <AgentAvatar agentId={agent.agentId} name={agent.name} kind={agent.kind} size={36} /> : <AgentAvatar agentId="new" name={form.name || (teamIntent ? "团队" : "新")} size={36} />}
             <div className="assistant-editor-title-text">
-                <span>{editing ? "编辑助手" : teamIntent ? "新建团队" : "新建助手"}</span>
+                <span>{editing ? (isTeam ? "编辑团队" : "编辑助手") : teamIntent ? "新建团队" : "新建助手"}</span>
                 <span className="assistant-editor-title-meta">
                     {form.name || "未命名"}
                     <AgentBadge kind={agent?.kind || (teamIntent ? "team" : "custom")} builtin={agent?.builtin} toolMode={form.toolMode} memberCount={form.teamMemberIds.length} />
@@ -292,9 +311,7 @@ export function AgentEditorDrawer({ open, seed, agents, options, optionsLoading,
                 <div className="assistant-editor-footer">
                     {agent && !agent.builtin ? (
                         <Button danger loading={deleting} onClick={confirmDelete}>删除</Button>
-                    ) : (
-                        <span className="assistant-editor-footer-note">{isDirector ? "内置导演固定为单助手，不能组建团队" : isPreset ? "预置助手不能删除，可以复制成自己的助手" : ""}</span>
-                    )}
+                    ) : null}
                     <span className="assistant-editor-footer-spacer" />
                     <Button onClick={requestClose} disabled={saving || deleting}>取消</Button>
                     <Button type="primary" loading={saving} onClick={() => void save()}>保存</Button>
@@ -305,55 +322,44 @@ export function AgentEditorDrawer({ open, seed, agents, options, optionsLoading,
                 {formError ? <div className="assistant-editor-error" role="alert">{formError}</div> : null}
 
                 <section className="assistant-editor-section">
-                    <h3>基本信息</h3>
                     <label className="assistant-editor-label">
                         <span>名称<span className="assistant-editor-count">{form.name.length}/{NAME_MAX}</span></span>
-                        <Input value={form.name} maxLength={NAME_MAX} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder="例如：分镜策划" />
+                        <Input value={form.name} maxLength={NAME_MAX} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder={isTeam ? "例如：品牌创意团队" : "例如：分镜策划"} />
                     </label>
                     <label className="assistant-editor-label">
                         <span>描述<span className="assistant-editor-count">{form.description.length}/{DESCRIPTION_MAX}</span></span>
                         <Input.TextArea value={form.description} maxLength={DESCRIPTION_MAX} autoSize={{ minRows: 2, maxRows: 3 }} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} placeholder="一句话说明它擅长什么。" />
                     </label>
-                </section>
 
-                <section className="assistant-editor-section">
-                    <h3>身份与风格</h3>
                     <label className="assistant-editor-label">
-                        <span>人设<span className="assistant-editor-count">{form.persona.length}/{PERSONA_MAX}</span></span>
-                        <Input.TextArea value={form.persona} maxLength={PERSONA_MAX} autoSize={{ minRows: 5, maxRows: 10 }} onChange={(event) => setForm((current) => ({ ...current, persona: event.target.value }))} placeholder="用自然语言描述职责、语气和工作方式。例如：你是分镜策划，负责把故事拆成节奏清楚的镜头，并标出每镜的动作和台词。" />
-                        <span className="assistant-editor-hint">只影响这位助手的职责与语气，不改变画布数据。</span>
+                        <span>职责与风格<span className="assistant-editor-count">{form.persona.length}/{PERSONA_MAX}</span></span>
+                        <Input.TextArea value={form.persona} maxLength={PERSONA_MAX} autoSize={{ minRows: 3, maxRows: 10 }} onChange={(event) => setForm((current) => ({ ...current, persona: event.target.value }))} placeholder="用自然语言描述职责、语气和工作方式。例如：你是分镜策划，负责把故事拆成节奏清楚的镜头，并标出每镜的动作和台词。" />
                     </label>
                 </section>
 
-                <section className="assistant-editor-section">
-                    <h3>能力范围</h3>
-                    <div className="assistant-mode-grid">
-                        {MODE_OPTIONS.map((option) => {
-                            const lockedDirector = option.mode === "director" && !isDirector;
-                            const active = form.toolMode === option.mode;
-                            const Icon = option.icon;
-                            return (
-                                <button
-                                    key={option.mode}
-                                    type="button"
-                                    className={cn("assistant-mode-card", active && "is-active")}
-                                    aria-pressed={active}
-                                    disabled={isDirector || lockedDirector}
-                                    title={lockedDirector ? "只有内置导演拥有生成能力" : undefined}
-                                    onClick={() => changeMode(option.mode)}
-                                >
-                                    <Icon className="size-4" aria-hidden="true" />
-                                    <span className="assistant-mode-card-title">{option.title}{lockedDirector ? <Lock className="size-3" aria-hidden="true" /> : null}</span>
-                                    <span className="assistant-mode-card-description">{option.description}</span>
-                                </button>
-                            );
-                        })}
-                    </div>
-                    {isDirector ? <p className="assistant-editor-hint">导演的权限、工具边界与启用状态固定；名称、描述、人设、模型和技能仍可修改。</p> : null}
-                    {isPreset ? <p className="assistant-editor-hint">预置助手不能获得导演权限，也不能编成团队；可以复制成自己的助手后继续调整。</p> : null}
-
-                    <details className="assistant-editor-advanced">
-                        <summary>高级：限定可用操作</summary>
+                {canEditTeam && <div className="assistant-editor-section assistant-editor-section-inline">
+                    <strong>{isTeam ? "团队权限上限" : "画布权限"}</strong>
+                    <Radio.Group value={form.toolMode} optionType="button" onChange={e => changeMode(e.target.value)}
+                        options={[{ value: "read", label: "只读" }, { value: "edit", label: "可编辑" }]} />
+                </div>}
+                {isTeam && <section className="assistant-editor-section">
+                    <h3>团队成员 · {form.teamMemberIds.length}{canEditTeam && ` / ${maxMembers}`}</h3>
+                    <AssistantAgentMemberPicker agents={agents} selectedIds={form.teamMemberIds} max={maxMembers}
+                            fixed={!canEditTeam} duties={form.memberDuties}
+                            onDuty={(id, duty) => setForm(f => ({ ...f, memberDuties: { ...f.memberDuties, [id]: duty } }))}
+                            selfId={agent?.agentId ?? null} modes={form.memberModes} readOnly={form.toolMode === "read"}
+                            onMode={(id, mode) => setForm(f => ({ ...f, memberModes: { ...f.memberModes, [id]: mode } }))}
+                            onChange={changeMembers} />
+                        <p className="assistant-editor-hint">权限仅在本团队生效，受团队与成员自身权限限制。生成由负责人提议。</p>
+                </section>}
+                {!!memberships.length && <section className="assistant-editor-section">
+                    <h3>所属团队</h3><p>{memberships.map(a => a.name).join("、")}</p>
+                </section>}
+                <details className="assistant-settings">
+                    <summary>高级设置 · 模型与技能</summary>
+                    <div className="assistant-editor-section">
+                    {canEditTeam && <details className="assistant-editor-advanced">
+                        <summary>限定可用操作</summary>
                         {optionsLoading ? (
                             <p className="assistant-editor-hint">正在读取可用操作…</p>
                         ) : optionsError ? (
@@ -373,19 +379,16 @@ export function AgentEditorDrawer({ open, seed, agents, options, optionsLoading,
                                                     toolIds: event.target.checked ? [...current.toolIds, tool.id] : current.toolIds.filter((id) => id !== tool.id),
                                                 }))}
                                             >
-                                                <span title={tool.summary}>{tool.id}</span>
+                                                <span title={tool.id}>{tool.summary || tool.id}</span>
                                             </Checkbox>
                                         ))}
                                     </div>
                                 )) : <p className="assistant-editor-hint">这个能力范围没有可限定的操作。</p>}
-                                <p className="assistant-editor-hint">生成操作只属于导演。不选表示按能力范围默认。</p>
+                                <p className="assistant-editor-hint">留空时使用默认操作。</p>
                             </div>
                         )}
-                    </details>
-                </section>
+                    </details>}
 
-                <section className="assistant-editor-section">
-                    <h3>模型与技能</h3>
                     <label className="assistant-editor-label">
                         <span>模型</span>
                         <Select value={form.modelKey} options={modelOptions} onChange={(value) => setForm((current) => ({ ...current, modelKey: value }))} />
@@ -411,29 +414,8 @@ export function AgentEditorDrawer({ open, seed, agents, options, optionsLoading,
                             ))}
                         </div>
                     ) : null}
-                </section>
-
-                <section className="assistant-editor-section">
-                    <h3>团队成员</h3>
-                    {canEditTeam ? (
-                        <>
-                            <div className="assistant-editor-team-head">
-                                <span>{form.teamMemberIds.length}/{maxMembers}</span>
-                                <AssistantAgentMemberPicker
-                                    agents={agents}
-                                    selectedIds={form.teamMemberIds}
-                                    max={maxMembers}
-                                    selfId={agent?.agentId ?? null}
-                                    onChange={(ids) => setForm((current) => ({ ...current, teamMemberIds: ids }))}
-                                />
-                            </div>
-                            <div className="assistant-editor-team-note">
-                                <Users className="size-3.5" aria-hidden="true" />
-                                <span>成员只读，不能继续委派；团队回合不生成图片或视频。成员会重新开始，负责人保留上下文。</span>
-                            </div>
-                        </>
-                    ) : <p className="assistant-editor-hint">{isDirector ? "内置导演固定为单助手，不能组建团队" : "预置助手不能编成团队；复制成自定义助手后可以组建。"}</p>}
-                </section>
+                    </div>
+                </details>
 
                 {editing && !isDirector ? (
                     <section className="assistant-editor-section assistant-editor-section-inline">

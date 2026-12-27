@@ -34,7 +34,7 @@ function Templates() {
         conflict: false, inputs: "简报", prompt: "核对", example: "海报", candidateOps: [], unavailable: [] }));
     return <App><DesignTemplates refresh={async () => {}} profiles={[{
         id: "od_team_brand", name: "品牌设计团队", kind: "team", version: 1, revision: 2,
-        ...(roster ? { private: true, lead: "od_creative", slots: people.slice(0, 2)
+        ...(roster || location.search === "?preset" ? { private: roster, lead: "od_creative", slots: people.slice(0, 2)
             .map(({ id }) => ({ id, output: "稿件", boundary: "只读", skills: [] })) } : {}),
         changes: { name: "品牌设计团队" }, defaults: { name: "品牌原型" },
         enabled: true, unavailable: [], conflict: false, inputs: "LUMA", example: "杯身和海报",
@@ -48,6 +48,6 @@ function Templates() {
         id: "od_space", name: "空间设计", kind: "agent", category: "空间", version: 1, revision: 0,
         enabled: false, unavailable: ["od_space"], conflict: false, inputs: "面积", example: "展台",
         candidateOps: ["canvas.get"], effectiveOps: [], prompt: "核对尺寸",
-    }, ...(roster ? people : [])]} /></App>;
+    }, ...(roster || location.search === "?preset" ? people : [])]} /></App>;
 }
 createRoot(document.getElementById("root")!).render(<MemoryRouter><QueryClientProvider client={appQueryClient}>{location.pathname === "/templates" ? <Templates /> : <Harness />}</QueryClientProvider></MemoryRouter>);

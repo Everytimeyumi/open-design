@@ -59,6 +59,8 @@ CREATE TABLE IF NOT EXISTS `assistant_agents` (
   `tool_ids_json` text NOT NULL DEFAULT '[]',
   `skill_ids_json` text NOT NULL DEFAULT '[]',
   `model_key` text,
+  `member_modes_json` text NOT NULL DEFAULT '{}',
+  `member_duties_json` text NOT NULL DEFAULT '{}',
   `team_member_ids_json` text NOT NULL DEFAULT '[]',
   `builtin` integer NOT NULL DEFAULT 0,
   `enabled` integer NOT NULL DEFAULT 1,

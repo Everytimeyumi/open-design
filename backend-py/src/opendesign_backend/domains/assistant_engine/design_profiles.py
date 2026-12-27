@@ -36,6 +36,11 @@ def validate(cards):
                 raise ValueError(f"invalid skill scope: {key}/{slot['id']}")
 
 
+# 阶段成果经负责人交付。文字岗位只读画布与方法，视觉与评审岗位还可读取授权素材。
+STAGE_ACCESS = {"brief": (), "canvas": ("canvas.get",), "reference": ("canvas.get", "skill.get"),
+                "read": ("canvas.get", "asset.get", "skill.get")}
+
+
 def catalog():
     """每次给调用方独立的模板副本，重名不改变 ID。"""
     path = Path(__file__).parents[1] / "assets/design_profiles.json"
@@ -44,6 +49,11 @@ def catalog():
     if len(cards) != len(rows):
         raise ValueError("duplicate id")
     validate(cards)
+    for card in cards.values():
+        if card["kind"] == "team":
+            card["memberAccess"] = {
+                slot["id"]: "reference" if slot["id"] in ("od_copy", "od_strategy") else "read"
+                for slot in card["slots"][1:]}
     return cards
 
 
@@ -156,7 +166,17 @@ def _checked(fields):
     limits = {"lead": 64, "modelKey": 200, "name": 40, "description": 200, "persona": 2000}
     result = {}
     for key, value in fields.items():
-        if key == "stageEdits" and isinstance(value, dict):
+        if key == "memberAccess" and isinstance(value, dict):
+            if not all(isinstance(k, str) and isinstance(v, str) and v in STAGE_ACCESS for k, v in value.items()):
+                raise ValueError("invalid member access")
+            result[key] = value
+        elif key == "leadAccess" and value in ("read", "edit", "generate"):
+            result[key] = value
+        elif key == "memberDuties" and isinstance(value, dict):
+            if not all(isinstance(k, str) and isinstance(v, str) and len(v) <= 1000 for k, v in value.items()):
+                raise ValueError("invalid member duties")
+            result[key] = {k: v.strip() for k, v in value.items() if v.strip()}
+        elif key == "stageEdits" and isinstance(value, dict):
             for stage, edit in value.items():
                 if not isinstance(edit, dict) or set(edit) - {"check", "after"}:
                     raise ValueError("invalid stage")
@@ -231,6 +251,21 @@ def save_override(conn, user_id, profile_id, expected, fields, *, reset=False):
             changes["stageEdits"] = {}
         changes.update(lead=lead, members=members)
         changes.pop("memberOrder", None)
+    if not reset and ({"memberAccess", "memberDuties", "leadAccess", "members"} & changes.keys()):
+        if card["kind"] != "team":
+            raise ValueError("only teams have seats")
+        ids = set(changes.get("members", [s["id"] for s in card["slots"][1:]]))
+        lead = changes.get("lead", card["lead"])
+        for field, allowed in (("memberAccess", ids), ("memberDuties", ids | {lead})):
+            if set(fields.get(field, {})) - allowed:
+                raise ValueError("unknown member")
+            values = card.get(field, {})
+            if field == "memberAccess":
+                values = {**values, **fields.get(field, {})}
+            else:
+                values = fields.get(field, values)
+            if values or field in changes:
+                changes[field] = {k: v for k, v in values.items() if k in allowed}
     if "allowedOps" in changes:
         from .design_scope import SUPPORTED
         ceiling = capabilities(bases(conn, user_id), profile_id, "canvas") & SUPPORTED
@@ -273,26 +308,35 @@ _PACKS = {
 }
 
 
-def capabilities(cards, key, mode, *, plan=False, member=False, policy="inherit", allowed=()):
+def capabilities(cards, key, mode, *, plan=False, member=False, policy="inherit", allowed=(), role_limited=False):
     """解析候选工具上限。视觉输入独立授权，实际执行还须校验注册表、目标和字段。"""
     card = cards[key]
     role = cards[card.get("lead", key)]
     if card.get("unavailable") or policy == "none" or mode not in ("read-only", "canvas", "full-access"):
         return set()
-    packs = set(card["tools"]).intersection(role["tools"])
+    # 单独使用的预置角色共用画布能力，团队使用原始岗位上限。
+    solo = card["kind"] == "agent" and not (card.get("private") or member or role_limited)
+    packs = set(_PACKS) if solo else set(card["tools"]).intersection(role["tools"])
     if member:
         packs &= {"R"}
-    if plan or mode == "read-only" or role["mode"] == "read":
+    if plan or mode == "read-only" or (not solo and role["mode"] == "read"):
         packs &= {"R", "Q", "M"}
     ops = set().union(*(_PACKS[p] for p in packs if p in _PACKS))
-    if "G" not in role["tools"]:
+    if not solo and "G" not in role["tools"]:
         ops -= {"canvas.node.move", "canvas.node.bind_asset"}
     if policy == "allowlist":
         return ops.intersection(allowed)
     return ops if policy == "inherit" else set()
 
 
-def runtime_agent(cards, key):
+def role_boundary(card, *, as_member=False):
+    """团队沿用岗位说明，单人使用保留专业要求并移除旧画布限制。"""
+    if as_member or card.get("private"):
+        return card.get("boundary", "")
+    return card.get("soloBoundary", card.get("boundary", ""))
+
+
+def runtime_agent(cards, key, *, as_member=False):
     """只投放已有服务端调用约束的个人能力。团队需通过阶段执行器。"""
     from .agent_registry import Agent
     from .design_scope import SUPPORTED
@@ -300,14 +344,23 @@ def runtime_agent(cards, key):
     card = cards.get(key)
     if not card:
         return None
-    tools = capabilities(cards, key, "canvas") & SUPPORTED
+    tools = capabilities(cards, key, "canvas", role_limited=as_member) & SUPPORTED
     if card["kind"] == "team" and "allowedOps" in cards[card["lead"]]:
         tools &= set(cards[card["lead"]]["allowedOps"])
-    if "allowedOps" in card:
+    # 预置单人固定拥有画布工具。旧白名单仍约束团队席位及私人副本。
+    if "allowedOps" in card and (as_member or card.get("private") or card["kind"] == "team"):
         tools &= set(card["allowedOps"])
     if card["kind"] == "team":
         lead = cards[card["lead"]]
+        delivery = card.get("leadAccess", "generate")
+        if delivery == "read":
+            tools &= _PACKS["R"] | _PACKS["Q"] | _PACKS["M"]
+        elif delivery == "edit":
+            tools.discard("canvas.generation.propose")
+
         def scoped(slot):
+            if "skill.get" not in STAGE_ACCESS[card.get("memberAccess", {}).get(slot["id"], "read")]:
+                return ()
             role = cards[slot["id"]]
             return tuple(k for k in slot["skills"] if k in role.get("allowedSkills", slot["skills"])
                          and "skill.get" in role.get("allowedOps", ["skill.get"]) and "skill.get" in tools)
@@ -316,16 +369,19 @@ def runtime_agent(cards, key):
                      design_vision="V" in card["tools"] and "V" in lead["tools"],
                      description=card["inputs"], persona="\n".join([lead["prompt"], lead["boundary"], card["inputs"], card["prompt"],
                      card["slots"][0]["boundary"], card["slots"][0]["output"],
-                     *card["workflow"], card.get("persona", "")]), tool_mode=lead["mode"],
+                     *card["workflow"], card.get("persona", ""), card.get("memberDuties", {}).get(card["lead"], "")]),
+                     tool_mode="read" if delivery == "read" else lead["mode"],
                      selectable_skill_ids=tuple(dict.fromkeys(k for slot in card["slots"] for k in scoped(slot))),
                      skill_ids=scoped(card["slots"][0]), use_project_memory=card.get("useProjectMemory", True) and lead.get("useProjectMemory", True), tool_ids=tuple(sorted(tools)),
                      team_member_ids=tuple(s["id"] for s in card["slots"][1:]),
                      design_version=(card["version"], card.get("revision", 0)), design_limits=tuple(card.get("limits", ())))
+    solo = not as_member and not card.get("private")
+    boundary = role_boundary(card, as_member=as_member)
     return Agent(agent_id=key, name=card["name"], model_key=card.get("modelKey", ""), builtin=not card.get("private", False), enabled=not card.get("unavailable"),
-                 persona="\n".join([card["prompt"], card["inputs"], card["boundary"], card["deliverables"],
+                 persona="\n".join([card["prompt"], card["inputs"], boundary, card.get("soloDeliverables", card["deliverables"]) if solo else card["deliverables"],
                                     "交付检查示例（不是本次用户事实）：" + card["example"],
                                     card.get("persona", "")]),
-                 description=card.get("description", card["inputs"]), tool_mode=card["mode"],
+                 description=card.get("description", card["inputs"]), tool_mode="edit" if solo else card["mode"],
                  design_vision="V" in card["tools"], use_project_memory=card.get("useProjectMemory", True),
                  skill_ids=tuple(card.get("allowedSkills", card["skills"] + card["optional"])) if "skill.get" in tools else (), tool_ids=tuple(sorted(tools)),
                  design_version=(card["version"], card.get("revision", 0)), design_limits=tuple(card.get("limits", ())))

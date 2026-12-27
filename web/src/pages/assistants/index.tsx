@@ -11,6 +11,7 @@ import {
     deleteAssistantAgent,
     listAssistantAgentOptions,
     listAssistantAgents,
+    teamRoster,
     updateAssistantAgent,
     type AssistantAgent,
     type AssistantAgentDraft,
@@ -24,10 +25,11 @@ import "./assistants.css";
 const AGENTS_QUERY_KEY = ["assistant-agents"] as const;
 const OPTIONS_QUERY_KEY = ["assistant-agent-options"] as const;
 
-type TabKey = "all" | "mine" | "teams";
+type TabKey = "all" | "presets" | "mine" | "teams";
 
 const TABS: { key: TabKey; label: string }[] = [
     { key: "all", label: "全部" },
+    { key: "presets", label: "预置助手" },
     { key: "mine", label: "我的助手" },
     { key: "teams", label: "团队" },
 ];
@@ -46,17 +48,18 @@ export default function AssistantsPage() {
     const agentsQuery = useQuery({ queryKey: AGENTS_QUERY_KEY, queryFn: listAssistantAgents, retry: false });
     const optionsQuery = useQuery({ queryKey: OPTIONS_QUERY_KEY, queryFn: listAssistantAgentOptions, retry: false, staleTime: 60_000 });
 
-    const agents = agentsQuery.data || [];
+    const agents = useMemo(() => agentsQuery.data ?? [], [agentsQuery.data]);
     const usageOf = useMemo(() => {
         const counts = new Map<string, number>();
         for (const agent of agents) {
-            for (const memberId of agent.teamMemberIds) counts.set(memberId, (counts.get(memberId) || 0) + 1);
+            for (const memberId of teamRoster(agent)) counts.set(memberId, (counts.get(memberId) || 0) + 1);
         }
         return counts;
     }, [agents]);
 
     const counts = useMemo(() => ({
         all: agents.length,
+        presets: agents.filter(agent => agent.builtin && agent.kind !== "team").length,
         mine: agents.filter((agent) => !agent.builtin).length,
         teams: agents.filter((agent) => agent.kind === "team").length,
     }), [agents]);
@@ -64,8 +67,9 @@ export default function AssistantsPage() {
     const filtered = useMemo(() => {
         const keyword = query.trim().toLowerCase();
         return agents
-            .filter((agent) => (tab === "teams" ? agent.kind === "team" : tab === "mine" ? !agent.builtin : true))
-            .filter((agent) => !keyword || agent.name.toLowerCase().includes(keyword) || agent.description.toLowerCase().includes(keyword));
+            .filter((agent) => (tab === "teams" ? agent.kind === "team" : tab === "mine" ? !agent.builtin : tab === "presets" ? agent.builtin && agent.kind !== "team" : true))
+            .filter((agent) => !keyword || agent.name.toLowerCase().includes(keyword) || agent.description.toLowerCase().includes(keyword)
+                || teamRoster(agent).some(id => agents.find(item => item.agentId === id)?.name.toLowerCase().includes(keyword)));
     }, [agents, query, tab]);
 
     const openEditor = (seed: AgentEditorSeed) => {
@@ -111,13 +115,16 @@ export default function AssistantsPage() {
             toolIds: agent.kind === "director" ? [] : agent.toolIds,
             skillIds: agent.skillIds,
             modelKey: agent.modelKey,
-            teamMemberIds: agent.builtin ? [] : agent.teamMemberIds,
+            teamMemberIds: agent.teamMemberIds,
+            memberModes: agent.memberModes,
+            memberDuties: agent.memberDuties,
         };
-        openEditor({ mode: "create", agent: null, draft });
+        openEditor({ mode: "create", agent: null, draft, team: agent.kind === "team" });
     };
 
     const refresh = () => queryClient.invalidateQueries({ queryKey: AGENTS_QUERY_KEY });
 
+    const refreshProfiles = () => Promise.all([optionsQuery.refetch(), refresh()]);
     const toggleAgent = (agent: AssistantAgent) => {
         const run = async () => {
             try {
@@ -169,10 +176,9 @@ export default function AssistantsPage() {
         <WorkspacePage className="assistant-page">
             <PageHeader
                 title="创作助手"
-                description="为不同任务准备不同助手，也可以组队协作。"
                 actions={(
                     <>
-                        <DesignTemplates profiles={optionsQuery.data?.designProfiles ?? []} refresh={optionsQuery.refetch} />
+                        <DesignTemplates profiles={optionsQuery.data?.designProfiles ?? []} refresh={refreshProfiles} />
                         <Button icon={<Users className="size-3.5" />} onClick={() => openNew(true)}>组建团队</Button>
                         <Button type="primary" icon={<Plus className="size-3.5" />} onClick={() => openNew()}>新建助手</Button>
                     </>
@@ -240,7 +246,11 @@ export default function AssistantsPage() {
                 <EmptyState icon={Plus} title="还没有自己的助手" description="新建一位，给它职责、能力和技能。" action={<Button type="primary" onClick={() => openNew()}>新建助手</Button>} />
             )}
 
-            {editor ? (
+            {editor?.seed.agent?.designInfo ? (
+                <DesignTemplates key={editor.key} profiles={optionsQuery.data?.designProfiles ?? []}
+                    initialId={editor.seed.agent.agentId} refresh={refreshProfiles} onDismiss={closeEditor}
+                    teams={agents.filter(a => teamRoster(a).includes(editor.seed.agent!.agentId))} />
+            ) : editor ? (
                 <AgentEditorDrawer
                     key={editor.key}
                     open

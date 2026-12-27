@@ -26,6 +26,11 @@ def test_restart(tmp_path, team):
     db = open_db(path)
     scope = ("user", "canvas", "session", team)
     run = runs.start(db, scope, "turn1")
+    for item in runs.summary(run)["stages"]:
+        source = run["stages"][item["key"]]
+        assert item["ownerId"] == source["owner"]
+        assert item["depends"] == source["depends"]
+        assert "prompt" not in item
     first = run["ready"][0]
     with pytest.raises(ValueError):
         runs.record(db, scope, run, first, "unknown", "错误席位")
@@ -199,13 +204,32 @@ def test_review_routes_only_bound_artifacts(tmp_path, case):
         issue.pop("fix")
     report = json.dumps(dict(summary="文案问题", issues=[issue], unverified=["实物"]))
     run = runs.record(db, scope, run, "review", "od_review", report)
+    accept = {"kind": "acceptSuggestion", "value": "i1", "reason": "客户确认保留",
+              "revision": run["revision"], "runId": run["id"]}
     if case == "suggestion":
         assert run["ready"] == ["delivery"]
+        accepted = runs.StageTurn(db, scope, "accept", accept)
+        assert accepted.paused and accepted.run["ready"] == ["delivery"]
+        assert accepted.run["current"] == run["current"]
+        assert runs.summary(accepted.run)["review"]["issues"][0]["acceptedReason"] == "客户确认保留"
+        with pytest.raises(ValueError):
+            runs.StageTurn(db, scope, "duplicate", accept)
+        again = runs.redo(db, scope, accepted.run, "copy")
+        assert not again["feedback"]
+        while "review" not in again["ready"]:
+            key = again["ready"][0]
+            again = runs.record(db, scope, again, key, again["stages"][key]["owner"], sample(key))
+        issue.update(version=2)
+        updated = runs.record(db, scope, again, "review", "od_review",
+                              json.dumps(dict(summary="新版本", issues=[issue], unverified=[])))
+        assert "acceptedReason" not in updated["review"]["issues"][0]
     else:
         with pytest.raises(ValueError):
             runs.StageTurn(db, scope, "next", None)
         if case == "blocker":
             assert run["state"] == "needs_revision"
+            with pytest.raises(ValueError):
+                runs.StageTurn(db, scope, "invalid-accept", accept)
             with pytest.raises(ValueError):
                 runs.redo(db, scope, run, "review")
             run = runs.redo(db, scope, run, "copy")
@@ -249,7 +273,11 @@ def test_specialized_workflow_rework(tmp_path, team, key, affected, retained):
         step = run["ready"][0]
         run = runs.record(db, scope, run, step, run["stages"][step]["owner"], sample(step))
     assert gates == (["direction", "page"] if team in ("graphic", "commerce") else ["direction"])
+    before = set(run["current"])
+    preview = runs.summary(run)["reworkImpact"][key]
+    assert runs.latest(db, scope) == run
     run = runs.redo(db, scope, run, key)
+    assert set(preview) == before - run["current"].keys()
     assert affected not in run["current"] and "delivery" not in run["current"]
     assert run["current"][retained] == 1 and "pageDecision" not in run
     db.close()
@@ -420,7 +448,10 @@ def test_direction_scope_preserves_gates_and_reopens(tmp_path, team, target):
     for invalid in ([], ["delivery"], ["direction"], [target, target], target):
         with pytest.raises(ValueError):
             runs.decide(db, scope, run, "A", outputs=invalid)
+    predicted = runs.summary(run)["outputPlans"][target]
+    assert runs.latest(db, scope) == run
     run = runs.decide(db, scope, run, "A", outputs=[target])
+    assert predicted == list(run["stages"])
     assert runs.latest(db, scope) == run
     if target == "copy":
         assert set(run["stages"]) - run["current"].keys() == {"copy", "delivery", "review"}
@@ -497,4 +528,354 @@ def test_reselecting_scope_keeps_spent_stages_in_history_only(tmp_path):
     assert "applications" not in stages and "identity" not in run["stages"]
     with pytest.raises(ValueError, match="无有效成果"):
         runs.redo(db, scope, run, "identity")
+    db.close()
+
+
+@pytest.mark.parametrize("access, expected", [("brief", ()), ("canvas", ("canvas.get",))])
+def test_private_team_stage_access(tmp_path, access, expected):
+    db = open_db(tmp_path / "scope.db")
+    key = design_profiles.create(db, "u", {"name": "副本", "copyFrom": "od_team_brand", "revision": 0})
+    design_profiles.save_override(db, "u", key, 0, {"memberAccess": {"od_strategy": access}})
+    db.commit()
+    turn = runs.StageTurn(db, ("u", "c", "s", key), "task", None)
+    member = turn.prepare(design_profiles.runtime_agent(turn.run["snapshot"], key))
+    assert member.agent_id == "od_strategy"
+    assert member.tool_ids == expected
+    assert not member.skill_ids and not member.design_vision and not member.use_project_memory
+    db.close()
+
+
+def test_preset_stage_duties_and_access_isolation(tmp_path):
+    db = open_db(tmp_path / "team.db")
+    key = "od_team_brand"
+    cards = design_profiles.resolve(db, "u")
+    for team in cards.values():
+        if team["kind"] == "team":
+            assert set(team["memberAccess"]) == {s["id"] for s in team["slots"][1:]}
+            assert all(s["output"] for s in team["slots"])
+    design_profiles.save_override(db, "u", key, 0, {
+        "memberAccess": {"od_strategy": "brief"}, "memberDuties": {"od_strategy": "核查受众范围", "od_creative": "统一色调"},
+        "leadAccess": "read"})
+    db.commit()
+    turn = runs.StageTurn(db, ("u", "c", "s", key), "task", None)
+    lead = design_profiles.runtime_agent(turn.run["snapshot"], key)
+    member = turn.prepare(lead)
+    assert "核查受众范围" in member.persona and not member.tool_ids
+    assert "统一色调" in lead.persona and "canvas.nodes.create" not in lead.tool_ids
+    assert "核查受众范围" not in design_profiles.runtime_agent(cards, "od_strategy").persona
+    for change in [{"memberAccess": {"od_strategy": "edit"}}, {"memberDuties": {"od_ui": "越界"}},
+                   {"memberDuties": {"od_strategy": "长"*1001}}, {"leadAccess": "director"}]:
+        with pytest.raises(ValueError):
+            design_profiles.save_override(db, "u", key, 1, change)
+    design_profiles.save_override(db, "u", key, 1, {}, reset=True)
+    assert design_profiles.resolve(db, "u")[key]["memberAccess"] == cards[key]["memberAccess"]
+    db.close()
+
+
+@pytest.mark.asyncio
+async def test_review_repair_reads_current_handoff_and_preserves_blockers(tmp_path, monkeypatch):
+    import json
+    from opendesign_backend.domains.assistant_engine import agentscope_adapter, design_recovery
+    from opendesign_backend.domains.assistant_engine.engine_port import EngineEvent
+
+    db = open_db(tmp_path / "review-repair.db")
+    scope = ("u", "c", "s", "od_team_commerce")
+    run = runs.start(db, scope, "r")
+    while "review" not in run["ready"]:
+        if run["state"] == "waiting_user":
+            run = runs.decide(db, scope, run, "A")
+        key = run["ready"][0]
+        run = runs.record(db, scope, run, key, run["stages"][key]["owner"], sample(key))
+    turn = runs.StageTurn(db, scope, "review", None)
+    turn.prepare(design_profiles.runtime_agent(run["snapshot"], scope[3]))
+    issue = dict(issueId="1", artifactId="page", version=1, location="标题",
+                 requirement="按确认文案", evidence="缺字", owner="od_graphic", fix="补字",
+                 recheck="核对标题", severity="blocker")
+    report = dict(summary="缺字", issues=[issue], unverified=[])
+
+    async def events():
+        yield EngineEvent("text_delta", {"delta": json.dumps({**report, "unverified": None})})
+
+    async def repair(model, system, text):
+        assert "交付page" in text and "交付variants" in text
+        return json.dumps({**report, "issues": []})
+
+    monkeypatch.setattr(agentscope_adapter, "reply_without_tools", repair)
+    async for _ in design_recovery.collect(events(), turn, lambda: None, [], []):
+        pass
+    assert json.loads(turn.draft)["issues"] == [issue]
+    db.close()
+
+
+def test_sparse_views_inherit_without_overriding_fixed():
+    import json
+    from opendesign_backend.domains.assistant_engine import design_artifacts
+
+    draft = dict(summary="角色", unverified=[], objectId="角色", variable=["动作"], materials=["布"],
+                 fixed={"主色": "蓝", "版次": "一"}, views={"正面": {"主色": "蓝"}, "背面": {"动作": "站立"}})
+    def validate():
+        return design_artifacts.validate("character", {"owner": "od_character"}, json.dumps(draft), {}, [], [])
+    assert validate()["views"] == {"正面": draft["fixed"], "背面": {**draft["fixed"], "动作": "站立"}}
+    draft["views"]["背面"]["主色"] = "红"
+    with pytest.raises(ValueError, match="锁定项"):
+        validate()
+    draft["views"]["背面"] = {"动作": "站立"}
+    draft["fixed"]["版次"] = "长" * 10000
+    draft["views"] = {str(i): {"动作": "站立"} for i in range(8)}
+    with pytest.raises(ValueError, match="上限"):
+        validate()
+
+
+def test_legacy_sparse_views_repair_without_request(tmp_path):
+    import json
+    from opendesign_backend.domains.assistant_engine.turn_budget import open_design_budget
+
+    db = open_db(tmp_path / "legacy.db")
+    scope = ("u", "canvas", "session", "od_team_ip")
+    run = runs.start(db, scope, "r")
+    for key in ("brief", "outline", "voice"):
+        run = runs.record(db, scope, run, key, run["stages"][key]["owner"], "前序")
+    draft = dict(summary="角色", unverified=[], objectId="角色", variable=[], materials=["布"],
+                 fixed={"主色": "蓝"}, views={"背面": {"范围": "轮廓"}})
+    for version in (1, 2):
+        if version == 2:
+            run = runs.redo(db, scope, run, "character")
+        run = runs.record(db, scope, run, "character", "od_character", json.dumps(draft))
+    run["invalidDraft"] = dict(key="character", version=2, error="锁定项不一致", retry=False, truncated=False)
+    runs._save(db, scope, run)
+    db.commit()
+    old = runs.latest(db, scope)
+    assert old["invalidDraft"]["retry"]
+    turn = runs.StageTurn(db, scope, "retry", dict(kind="redo", runId="r", revision=old["revision"], value="character"))
+    turn.prepare(design_profiles.runtime_agent(old["snapshot"], scope[3]))
+    turn.begin(open_design_budget(tmp_path, "session", "r", True))
+    assert turn.repair_locally([], []) == "角色"
+    assert turn.run["usage"][-1]["requests"] == 0 and turn.run["ready"] == ["direction"]
+    assert turn.run["current"] == {**old["current"], "character": 3}
+    assert runs.content(db, scope, old, "character") == json.dumps(draft)
+    db.close()
+
+
+def test_direction_questions_are_versioned_and_require_explicit_answers(tmp_path):
+    import json
+    db = open_db(tmp_path / "questions.db")
+    scope = ("u", "c", "s", "od_team_brand")
+    run = runs.start(db, scope, "turn")
+    while "direction" not in run["ready"]:
+        key = run["ready"][0]
+        run = runs.record(db, scope, run, key, run["stages"][key]["owner"], sample(key))
+    question = {"id": "palette", "label": "配色", "options": [
+        {"id": "green", "label": "森林绿", "colors": ["#556644"]}], "recommended": ["green"],
+        "reason": "适合自然主题"}
+    draft = dict(summary="方向", unverified=[], goal="自然", audience="青年", required=[],
+                 variable=[], source="用户", directions={"A": "林间"}, questions=[question])
+    run = runs.record(db, scope, run, "direction", run["stages"]["direction"]["owner"],
+                      json.dumps(draft), authority=([], []))
+    assert runs.summary(run)["questions"][0]["options"][0]["colors"] == ["#556644"]
+    for answers in [None, {}, {"palette": ["unknown"]}, {"palette": ["green", "green"]},
+                    {"palette": ["green"], "other": ["green"]}, {"palette": "越界"}]:
+        with pytest.raises(ValueError):
+            runs.decide(db, scope, run, "A · 林间", answers=answers)
+        assert runs.latest(db, scope) == run
+    approved = runs.decide(db, scope, run, "A · 林间", answers={"palette": ["green"]})
+    assert approved["decision"]["directionId"] == "A"
+    assert approved["decision"]["answers"] == {"palette": ["green"]}
+    assert "配色：森林绿" in approved["decision"]["choice"]
+    assert runs.summary(approved)["questions"] == []
+    assert "questions" not in runs.redo(db, scope, approved, "direction")
+
+
+def test_manual_team_controls_survive_restart_without_model_or_replay(tmp_path):
+    path = tmp_path / "manual.db"
+    db = open_db(path)
+    scope = ("u", "c", "s", "od_team_brand")
+    original = runs.start(db, scope, "task")
+
+    def action(run, kind, value=""):
+        return {"kind": kind, "value": value, "runId": run["id"], "revision": run["revision"]}
+
+    paused = runs.StageTurn(db, scope, "pause", action(original, "pause"))
+    assert paused.paused and runs.summary(paused.run)["manualPause"]
+    db.close()
+    db = open_db(path)
+    snapshot = runs.latest(db, scope)
+    for command in [None, action(original, "next"), action(snapshot, "next"), action(snapshot, "pause")]:
+        with pytest.raises(ValueError):
+            runs.StageTurn(db, scope, "stale", command)
+    updated = runs.StageTurn(db, scope, "edit", action(snapshot, "requirements", "保留绿色"))
+    assert updated.paused and updated.run["manualPause"]
+    assert runs.summary(updated.run)["requirements"] == "保留绿色"
+    resumed = runs.StageTurn(db, scope, "resume", action(updated.run, "resume"))
+    assert resumed.paused and not runs.summary(resumed.run)["manualPause"]
+    assert resumed.run.get("usage", []) == [] and resumed.run["current"] == {}
+    with pytest.raises(ValueError):
+        runs.StageTurn(db, scope, "stale", action(updated.run, "resume"))
+    current = runs.StageTurn(db, scope, "continue", action(resumed.run, "next"))
+    assert current.key == original["ready"][0]
+    agent = design_profiles.runtime_agent(current.run["snapshot"], scope[-1])
+    assert "保留绿色" in current.prepare(agent).persona
+    cleared = runs.StageTurn(db, scope, "clear", action(resumed.run, "requirements"))
+    assert not runs.summary(cleared.run)["requirements"]
+    with pytest.raises(ValueError):
+        runs.StageTurn(db, scope, "bad", action(cleared.run, "requirements", "a" * 1001))
+    ended = runs.StageTurn(db, scope, "cancel", action(cleared.run, "cancel"))
+    assert ended.run["state"] == "cancelled"
+    with pytest.raises(ValueError):
+        runs.StageTurn(db, scope, "late", action(ended.run, "resume"))
+    db.close()
+
+
+def test_preflight_plan_matches_runtime_and_binds_selected_scope(tmp_path):
+    db = open_db(tmp_path / "plan.db")
+    scope = ("u", "c", "s", "od_team_brand")
+    cards = design_profiles.resolve(db, "u")
+    plan = runs.preview_plan(cards, scope[-1])
+    assert "copy" in plan["outputs"] and "direction" not in plan["outputs"]
+    assert "brief" in plan["outputs"]["copy"] and "identity" not in plan["outputs"]["copy"]
+    assert runs.latest(db, scope) is None
+    command = {"kind": "start", "value": plan["version"], "outputs": ["copy"]}
+    for patch in [{"value": "wrong"}, {"outputs": ["brief"]}, {"outputs": []}]:
+        with pytest.raises(ValueError):
+            runs.StageTurn(db, scope, "t", {**command, **patch})
+        assert runs.latest(db, scope) is None
+    current = runs.StageTurn(db, scope, "t", command)
+    with pytest.raises(ValueError):
+        runs.StageTurn(db, scope, "other", command)
+    run = current.run
+    while run["ready"]:
+        key = run["ready"][0]
+        run = runs.record(db, scope, run, key, run["stages"][key]["owner"], sample(key))
+    assert run["state"] == "waiting_user"
+    assert runs.summary(run)["plannedOutputs"] == ["copy"]
+    selected = runs.decide(db, scope, run, "A", outputs=["copy"])
+    assert list(selected["stages"]) == plan["outputs"]["copy"]
+    db.close()
+
+
+def test_rework_targets_chosen_version_even_with_sibling_ready(tmp_path):
+    db = open_db(tmp_path / "version.db")
+    scope = ("u", "c", "s", "od_team_brand")
+    run = runs.start(db, scope, "task")
+    run = runs.record(db, scope, run, "brief", "od_strategy", "简报")
+    key = "explore_od_visual"
+    for version in (1, 2):
+        if version == 2:
+            run = runs.redo(db, scope, run, key)
+        run = runs.record(db, scope, run, key, "od_visual", "初稿绿色" if version == 1 else "新版红色",
+                          usage={"turnId": f"turn{version}", "status": "done"})
+    action = {"kind": "redo", "revision": run["revision"], "runId": "task", "value": key}
+    for invalid in [0, 3, True, "1"]:
+        with pytest.raises(ValueError):
+            runs.StageTurn(db, scope, "bad", {**action, "baseVersion": invalid})
+        assert runs.latest(db, scope) == run
+    stage = runs.StageTurn(db, scope, "edit", {**action, "baseVersion": 1, "reason": "保留造型"})
+    assert stage.key == key and stage.run["ready"][0] != key
+    prompt = stage.prepare(design_profiles.runtime_agent(run["snapshot"], scope[-1])).persona
+    assert "初稿绿色" in prompt and "新版红色" not in prompt and "保留造型" in prompt
+    assert runs.content(db, scope, run, key) == "新版红色"
+    saved = runs.record(db, scope, stage.run, key, "od_visual", "第三版")
+    assert saved["current"][key] == 3 and runs.content(db, scope, saved, key) == "第三版"
+    db.close()
+
+
+def test_continuation_requires_current_receipt_and_stops_at_gates(tmp_path):
+    db = open_db(tmp_path / "chain.db")
+    scope = ("u", "c", "s", "od_team_brand")
+    run = runs.start(db, scope, "run")
+    command = {"kind": "advance", "mode": "balanced", "runId": "run", "revision": run["revision"], "value": ""}
+    step = runs.StageTurn(db, scope, "t", command)
+    assert step.sequence == "balanced"
+    usage = {"turnId": "t", "status": "done", "sequence": step.sequence, "requests": 1, "toolSteps": 0}
+    run = runs.record(db, scope, run, "brief", "od_strategy", "稿", usage=usage)
+    command.update(revision=run["revision"], value="t")
+    usage = run["usage"][-1]
+    assert runs.summary(run)["continueFrom"] == {"turnId": "t", "mode": "balanced"}
+    for patch in [{"value": "other"}, {"revision": 0}, {"mode": "auto"}, {"mode": "invalid"}]:
+        with pytest.raises(ValueError):
+            runs.StageTurn(db, scope, "other", {**command, **patch})
+    next_turn = runs.StageTurn(db, scope, "next", command)
+    assert next_turn.key == run["ready"][0]
+    for patch in [{"manualPause": True}, {"attempt": {}}, {"effectiveLimits": [1, 10]},
+                  {"effectiveLimits": [5, 2], "usage": [{**usage, "toolSteps": 2}]},
+                  {"usage": [{**usage, "status": "failed"}]}, {"state": "waiting_user"}]:
+        assert not runs.can_continue({**run, **patch}, "balanced", "t")
+    assert not runs.can_continue({**run, "ready": ["review"]}, "balanced", "t")
+    assert runs.can_continue({**run, "ready": ["review"], "usage": [{**usage, "sequence": "auto"}]}, "auto", "t")
+    while run["ready"]:
+        key = run["ready"][0]
+        run = runs.record(db, scope, run, key, run["stages"][key]["owner"], sample(key))
+    assert run["state"] == "waiting_user"
+    with pytest.raises(ValueError):
+        runs.StageTurn(db, scope, "blocked", {**command, "value": "", "revision": run["revision"]})
+    db.close()
+
+
+def test_sequence_two_windows_share_one_attempt_and_cannot_replay(tmp_path):
+    from opendesign_backend.domains.assistant_engine.turn_budget import open_design_budget
+
+    path = tmp_path / "windows.db"
+    db, other = open_db(path), open_db(path)
+    scope = ("u", "c", "s", "od_team_brand")
+    run = runs.start(db, scope, "first")
+    assert not runs.can_continue({**run, "ready": ["review"]}, "balanced", "")
+    source = ""
+    for turn_id in ("a", "b"):
+        action = dict(kind="advance", runId="first", revision=run["revision"], mode="balanced", value=source)
+        first = runs.StageTurn(db, scope, turn_id, action)
+        duplicate = runs.StageTurn(other, scope, "other", action)
+        budget = open_design_budget(tmp_path, "s", "first", True)
+        first.begin(budget)
+        with pytest.raises(ValueError):
+            duplicate.begin(budget)
+        budget.spend_request()
+        first.finish('{"summary":"目标","unverified":[],"goal":"邀请","audience":"管理员","source":"简报","required":[],"variable":[]}'
+                     if first.key == "brief" else '{"summary":"视觉方向","unverified":[]}')
+        run = runs.latest(other, scope)
+        assert runs.summary(run)["continueFrom"] == {"turnId": turn_id, "mode": "balanced"}
+        with pytest.raises(ValueError):
+            runs.StageTurn(other, scope, "replay", action)
+        source = turn_id
+    assert [entry["requests"] for entry in run["usage"]] == [1, 1]
+    db.close()
+    other.close()
+
+
+def test_parallel_read_only_preparation_rejects_stale_branch(tmp_path):
+    """离线试点只并发读取，写入仍走现有串行驱动，不调用模型。"""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    path = tmp_path / "parallel.db"
+    db = open_db(path)
+    scope = ("u", "c", "s", "od_team_brand")
+    run = runs.start(db, scope, "trial")
+    run = runs.record(db, scope, run, "brief", "od_strategy", "简报")
+    keys = run["ready"][:2]
+    assert len(keys) == 2
+    barrier = Barrier(2, timeout=5)
+
+    def prepare(key):
+        reader = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        try:
+            owner = run["stages"][key]["owner"]
+            action = dict(kind="assign", value=key, ownerId=owner, revision=run["revision"], runId="trial")
+            stage = runs.StageTurn(reader, scope, key, action)
+            barrier.wait()
+            role = stage.prepare(design_profiles.runtime_agent(run["snapshot"], scope[-1]))
+            assert role.tool_mode == "read"
+            return runs.input_versions(stage.run, key)
+        finally:
+            reader.close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        inputs = list(pool.map(prepare, keys))
+    assert inputs == [{"brief": 1}, {"brief": 1}]
+    first, second = keys
+    saved = runs.record(db, scope, run, second, run["stages"][second]["owner"], "先完成")
+    assert first in saved["ready"] and "direction" not in saved["ready"]
+    revised = runs.redo(db, scope, saved, "brief")
+    assert runs.input_versions(revised, first) != inputs[0]
+    with pytest.raises(ValueError):
+        runs.record(db, scope, run, first, run["stages"][first]["owner"], "旧输入")
+    assert runs.latest(db, scope) == revised
     db.close()

@@ -417,7 +417,8 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
             ?? null;
     }, []);
 
-    const send = useCallback(async (text: string, selectedNodeIds: string[], references: AgentChatReference[] = [], input: { attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[]; permissionMode?: AssistantPermissionMode; agentId?: string; planMode?: boolean; designAction?: DesignAction } = {}) => {
+    const send = useCallback(async (text: string, selectedNodeIds: string[], references: AgentChatReference[] = [], input: { attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[]; permissionMode?: AssistantPermissionMode; agentId?: string; planMode?: boolean; designAction?: DesignAction } = {}): Promise<string | void> => {
+        let sequenceReceipt: string | undefined;
         const message = text.trim();
         if (!message && !input.attachments?.length) return;
         // 发送时冻结归属：此后即使用户切到别的画布，结果也只写回这条记录。
@@ -428,6 +429,11 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
         const attachments = (input.attachments || []).map(item => ({ ...item }));
         const skills = (input.skills || []).map(item => ({ ...item }));
         const run = runFor(targetCanvas);
+        // 连续推进是独立阶段请求，绝不能误发成正在执行回合的补充消息。
+        if (input.designAction && run.streaming) return;
+        if (input.designAction?.kind === "advance" && (run.pendingQuestion || run.pendingConfirm ||
+            !run.historyLoaded || run.historyError || run.pausedTurnReason ||
+            (input.designAction.value && run.turns.at(-1)?.turnId !== input.designAction.value))) return;
         if (run.streaming) {
             if (!run.dispatched || !run.sessionId || run.supplementBusy) return;
             const supplement = { text: message, attachments, skills, status: "sending" as "sending" | "accepted" | "unconfirmed" };
@@ -580,6 +586,9 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
                         supplements: run.supplements,
                     });
                     const turnId = turn.turnId;
+                    if (input.designAction?.kind === "advance" && !turn.error &&
+                        !turn.cancelled && !turn.change && !turn.proposals.length && !turn.scriptProposals?.length &&
+                        !end.pendingQuestion && !end.pendingConfirm) sequenceReceipt = turnId;
                     run.turns = [...run.turns, turn];
                     // 实时回合的待确认提案进入审批队列：弹窗只在这里自动出现。
                     enqueueApprovals(turnId, end.proposals || [], end.scriptProposals || []);
@@ -655,9 +664,12 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
             run.historyLoaded = false;
             if (isLiveRun(originNamespace, targetCanvas, run)) {
                 rerenderIfActive(targetCanvas);
-                await loadHistory(targetCanvas, run.sessionId ?? undefined);
+                if (!await loadHistory(targetCanvas, run.sessionId ?? undefined)) sequenceReceipt = undefined;
             }
         }
+        if (sequenceReceipt && !controller.signal.aborted && isLiveRun(originNamespace, targetCanvas, run) &&
+            run.turns.at(-1)?.turnId === sequenceReceipt && !run.streaming && !run.pendingQuestion &&
+            !run.pendingConfirm && !run.pausedTurnReason && !run.recovery) return sequenceReceipt;
     }, [isLiveRun, loadHistory, rerenderIfActive, runFor, preferredPermissionMode, resolveSelectedAgentId, reloadAgents, enqueueApprovals]);
 
     // 停止只作用于当前正在查看的画布，不会取消别的画布。

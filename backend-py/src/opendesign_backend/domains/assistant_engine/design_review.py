@@ -6,7 +6,10 @@ FIELDS = ("issueId", "artifactId", "location", "requirement", "evidence", "sever
 
 def instructions(run):
     index = {k: {"version": v, "owner": run["stages"][k]["owner"]} for k, v in run["current"].items()}
-    return ("只输出 JSON 对象，包含非空 summary、未实测项 unverified 字符串数组和 issues 数组。"
+    return ("当前仅做评审，不改写上游交付。逐项核对当前版本的完整字段，以具体字段值为依据。"
+            "区分用户要求的概念稿与上架实测。不得将未约定的验收条件作为阻塞问题。"
+            "未实测项列入 unverified，不得宣称已实测。简明合并同类问题，保留所有阻塞项。"
+            "只输出紧凑 JSON 对象，不附代码围栏。先输出 issues 数组，再写未实测项 unverified 字符串数组和非空 summary（建议 100 字内）。"
             "问题逐项填写 version 整数及以下非空文本字段：" + "、".join(FIELDS)
             + "。severity 只能为 blocker 或 suggestion。artifactId 必须对应索引键，owner 和 version 必须与索引一致。"
             + "无问题时 issues 为 []。成果索引：" + json.dumps(index, ensure_ascii=False))
@@ -40,3 +43,20 @@ def check_review(run, text):
             return {"error": f"issues[{i}] 成果、版本或作者不匹配"}
         checked.append({k: issue[k] for k in (*FIELDS, "version")})
     return {"summary": data["summary"], "issues": checked, "unverified": unseen}
+
+
+def preserves_blockers(original, candidate):
+    """格式修复不得删除或降级原评审中已有的阻塞项。"""
+    try:
+        previous = json.loads(original)
+        current = json.loads(candidate)
+    except (ValueError, RecursionError):
+        # 截断的原文只允许拼接，不用全新结论替换无法解析的评审。
+        return candidate.startswith(original)
+    issues = previous.get("issues") if isinstance(previous, dict) else None
+    if not isinstance(issues, list):
+        return False
+    blockers = [i for i in issues if isinstance(i, dict) and i.get("severity") == "blocker"]
+    return all(any(new["severity"] == "blocker" and all(new[k] == old.get(k)
+                   for k in ("issueId", "artifactId", "evidence")) for new in current["issues"])
+               for old in blockers)

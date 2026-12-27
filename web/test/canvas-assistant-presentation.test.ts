@@ -386,6 +386,15 @@ describe("生成提议的两种结果不会互相冒充", () => {
 });
 
 describe("assistantVisibleReply", () => {
+    test("历史团队失败回复只展示暂停说明，正常 JSON 代码保留", async () => {
+        const { assistantVisibleReply } = await import("@/pages/canvas/canvas-assistant-copy");
+        const raw = '{"summary":"未完成';
+        const rendered = assistantVisibleReply("草稿未通过检查，已暂停。JSON 格式无效或缺失（json_invalid）\n" + raw);
+        expect(rendered).toContain("团队已暂停");
+        expect(rendered).not.toContain("summary");
+        expect(assistantVisibleReply(raw)).toBe(raw);
+    });
+
     test("去掉闭合与未闭合的思考片段", async () => {
         const { assistantVisibleReply } = await import("@/pages/canvas/canvas-assistant-copy");
         expect(assistantVisibleReply("<think>先想想</think>\n已经建好三个镜头。")).toBe("已经建好三个镜头。");

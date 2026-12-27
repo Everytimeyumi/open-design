@@ -92,7 +92,7 @@ export function CanvasAssistantDelegations({ delegations, leaderName, live = fal
                     );
                 })}
             </ol>
-            <p className="canvas-assistant-meta">成员只读，结果由负责人汇总。{runningCount ? "成员完成后在这里显示结果。" : ""}</p>
+            <p className="canvas-assistant-meta">成员按分工协作，结果由负责人汇总。{runningCount ? "成员完成后在这里显示结果。" : ""}</p>
         </div>
     );
 }

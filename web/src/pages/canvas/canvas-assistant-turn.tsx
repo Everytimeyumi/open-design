@@ -21,6 +21,7 @@ import { formatAssistantDiagnostics } from "@/services/diagnostics/assistant-dia
 import { splitAssistantMentionText } from "./canvas-assistant-mentions";
 
 type Props = {
+    stageRecord?: boolean;
     canvasId?: string;
     sessionId?: string | null;
     turn: AssistantTurn;
@@ -63,7 +64,7 @@ export function CanvasAssistantUserMessage({ text, selectedCount, continuationId
     );
 }
 
-export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, onLocate, onUndo, onRunProposal, onReviewProposal, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onContinue, nodes, mentionLabels, onCheckResults, reasoningOpen, onReasoningOpenChange }: Props) {
+export function CanvasAssistantTurnView({ stageRecord, turn, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, onLocate, onUndo, onRunProposal, onReviewProposal, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onContinue, nodes, mentionLabels, onCheckResults, reasoningOpen, onReasoningOpenChange }: Props) {
     const { message } = App.useApp();
     const config = useEffectiveConfig();
     const toolCardEntries = usePluginSlot("assistant.toolCard");
@@ -82,18 +83,27 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
         } catch { message.error("复制失败，请导出诊断包"); }
     };
     // 确认入口统一到审批弹窗：这里不再直接执行，只展示生成参数。
+    const stageText = stageRecord && turn.reply && !turn.error ? assistantVisibleReply(turn.reply) : "";
     const reviewProposal = (proposal: AssistantGenerationProposal) => onReviewProposal("generation", proposal, turn.turnId);
     const reviewScriptProposal = (proposal: AssistantScriptProposal, alwaysAllowSession: boolean) => onReviewProposal("script", proposal, turn.turnId, alwaysAllowSession);
 
     return (
-        <div className="canvas-assistant-turn">
+        <div className="canvas-assistant-turn" data-turn-id={turn.turnId} tabIndex={-1}>
             <CanvasAssistantUserMessage text={turn.userText} selectedCount={turn.selectedNodeIds?.length ?? 0} continuationId={turn.continuationId} mentionLabels={mentionLabels} />
             <CanvasAssistantAttachments attachments={turn.attachments || []} />
             {(turn.skills || []).map(skill => <span className="canvas-assistant-chip" key={skill.skillId}>{assistantSkillLabel(skill)}</span>)}
             <AgentIdentity agentId={turn.agentId} name={turn.agentName || "导演"} kind={turn.agentKind || "director"} />
             {/* 思考过程默认折叠，与下面的正文分开；工具活动和改动卡片仍在正文之后。 */}
             <AssistantReasoning segments={turn.reasoning || []} open={Boolean(reasoningOpen)} onOpenChange={(open) => onReasoningOpenChange?.(open)} />
-            {turn.reply ? <CanvasAssistantReply text={turn.reply} /> : null}
+            {turn.reply && stageText.length > 800 ? (
+                <div>
+                    <p className="design-stage-excerpt">{stageText.slice(0, 140)}…</p>
+                    <details className="design-stage-reply">
+                        <summary>查看完整交付 · {stageText.length} 字</summary>
+                        <CanvasAssistantReply text={turn.reply} />
+                    </details>
+                </div>
+            ) : turn.reply ? <CanvasAssistantReply text={turn.reply} /> : null}
             <CanvasAssistantDelegations delegations={turn.delegations} leaderName={turn.agentName} />
             {turn.supplementInputs?.length ? turn.supplementInputs.map((input, index) => <div key={`supplement:${index}`} className="canvas-assistant-supplement">
                 <CanvasAssistantUserMessage text={input.message} selectedCount={0} mentionLabels={mentionLabels} /><CanvasAssistantAttachments attachments={input.attachments || []} />
@@ -129,7 +139,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                     </> : null}
                 </div>
             ) : turn.cancelled ? <p className="canvas-assistant-meta">这一条已经停下了。</p> : null}
-            {turn.error ? (
+            {turn.error && !(turn.errorReason === "design_stage_blocked" && turn.reply) ? (
                 <div className={canContinue ? "canvas-assistant-incomplete" : "canvas-assistant-feedback"} role="status">
                     <strong>{canContinue ? "尚未完成" : "这一步没有完成"}</strong>
                     <span className={canContinue ? undefined : "canvas-assistant-failed"}>{undone ? ASSISTANT_UNDONE_INCOMPLETE_TEXT : agentAssistantFailureText(turn.errorReason ?? undefined, "这一轮没有全部完成，请核对已经落地的改动。")}</span>

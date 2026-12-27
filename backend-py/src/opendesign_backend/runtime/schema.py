@@ -202,6 +202,10 @@ def apply_agent_schema(conn, ddl_path: Path):
     DDL 全为 IF NOT EXISTS，开库幂等应用。
     """
     conn.executescript((Path(ddl_path).parent / AGENT_DDL_NAME).read_text(encoding="utf-8"))
+    agent_columns = {row[1] for row in conn.execute("PRAGMA table_info(assistant_agents)")}
+    for column in ("member_modes_json", "member_duties_json"):
+        if column not in agent_columns:
+            conn.execute(f"ALTER TABLE assistant_agents ADD COLUMN {column} text NOT NULL DEFAULT '{{}}'")
     columns = {row[1] for row in conn.execute("PRAGMA table_info(assistant_continuations)")}
     additions = {
         "lease_owner": "text",

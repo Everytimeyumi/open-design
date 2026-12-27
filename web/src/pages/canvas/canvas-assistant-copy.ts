@@ -453,6 +453,10 @@ function stripDanglingReasoningTag(text: string) {
  * 代码示例里的同名标记保留。未闭合的思考区块隐藏到正文末尾，不猜测答案起点。
  */
 export function assistantVisibleReply(text: string): string {
+    // 旧版把未通过校验的 JSON 直接拼进正文，保留数据库原稿供团队修复。
+    if (text.startsWith("草稿未通过检查，已暂停。")) {
+        return "这版草稿未通过检查，团队已暂停。可在团队进度中查看原因和处理方式。";
+    }
     const tokens = /`+|~{3,}|<\/?(?:think|thinking)>/gi;
     const reasoning: string[] = [];
     let output = "";

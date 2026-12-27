@@ -15,7 +15,11 @@ import { SkillInstallModal } from "@/pages/skills/skill-install-modal";
 import { AssistantPublicationEntry } from "@/pages/skills/assistant-publication-entry";
 import { Link, useNavigate } from "react-router";
 import { attachmentFromCanvasReference, attachmentRangeError, readAssistantInputDraft, saveAssistantInputDraft, uploadAssistantAttachment, type AssistantInputDraft } from "@/services/assistant-attachments";
-import { DesignStages } from "./design-stages";
+import { DesignPlan, type PlanSelection } from "./design-plan";
+import { DesignResults, type TeamView } from "./design-results";
+import { memberStages, MemberPicker, TargetChoice, targetAvailable, type MemberTarget } from "./design-target";
+import { DesignMembers } from "./design-members";
+import { DesignStages, useDesignRun } from "./design-stages";
 import { CanvasAssistantAttachments } from "./canvas-assistant-attachments";
 import { ASSISTANT_CONTINUE_PROMPT, ASSISTANT_CHECK_RESULTS_PROMPT, ASSISTANT_STARTER_PROMPTS, appendAssistantDraft, assistantSkillLabel, assistantStatusNotice, assistantVisibleReply } from "./canvas-assistant-copy";
 import { CanvasAssistantApprovalDialog } from "./canvas-assistant-approval-dialog";
@@ -99,7 +103,46 @@ export function CanvasAssistantSidebar(props: Props) {
     const [selectionAttached, setSelectionAttached] = useState(true);
     const [resultSelection, setResultSelection] = useState<AssistantInputDraft["resultSelection"]>(null);
     const resultNodeIds = assistant.sessionId && resultSelection?.sessionId === assistant.sessionId ? resultSelection.nodeIds : [];
+    const teamQuery = useDesignRun(assistant);
+    const [teamTab, setTeamTab] = useState<{ scope: string; view: TeamView }>();
+    const teamScope = JSON.stringify([assistant.canvasId, assistant.sessionId, assistant.agentId, teamQuery.data?.run?.runId]);
+    const view = teamTab?.scope === teamScope && teamQuery.data?.run && !assistant.streaming ? teamTab.view : "对话";
+    const teamTurns = useMemo(() => new Set(assistant.turns.map(turn => turn.turnId)), [assistant.turns]);
+    const stageRecords = useMemo(() => new Set(teamQuery.data?.run?.usage?.filter(u => u.status === "done" && u.version)
+        .map(u => u.turnId)), [teamQuery.data]);
+    const designTeam = assistant.agentId.startsWith("od_team_") && assistant.selectedAgent?.kind === "team" ? assistant.selectedAgent : null;
+    const [target, setTarget] = useState<MemberTarget>();
+    const designRun = teamQuery.data?.run;
+    const [planSelection, setPlanSelection] = useState<PlanSelection>();
+    const preview = designTeam && !designRun && !assistant.streaming && !teamQuery.isError && !teamQuery.isFetching
+        ? designTeam.designInfo?.plan : undefined;
+    const selectedPlan = preview && planSelection?.scope === teamScope ? planSelection : undefined;
+    const invalidPlan = (!!designTeam && teamQuery.isError) ||
+        (!!selectedPlan && (!selectedPlan.outputs.length || selectedPlan.version !== preview?.version));
+    const targetBlocked = !!target && (!targetAvailable(target, designRun, teamScope) ||
+        teamQuery.isFetching || teamQuery.isError || assistant.streaming || parsePlanCommand(draft).planMode);
+    function selectMember(key: string) {
+        const stage = designRun?.stages.find(s => s.key === key && !s.historyOnly);
+        if (!stage?.ownerId || !designRun) return;
+        setTarget({ scope: teamScope, stage: key, ownerId: stage.ownerId, owner: stage.owner,
+            revision: designRun.revision, kind: "consult" });
+        setTeamTab(undefined);
+        setFocusSignal(n => n + 1);
+    }
+    const [teamActions, setTeamActions] = useState<HTMLDivElement | null>(null);
     const logRef = useRef<HTMLDivElement | null>(null);
+    function locateTurn(turnId: string) {
+        setTeamTab(undefined);
+        requestAnimationFrame(() => {
+            const turn = logRef.current?.querySelector<HTMLElement>(`[data-turn-id="${CSS.escape(turnId)}"]`);
+            if (!turn) return;
+            followLatestRef.current = false;
+            const reply = turn.querySelector<HTMLDetailsElement>(".design-stage-reply");
+            if (reply) reply.open = true;
+            turn.focus({ preventScroll: true });
+            turn.scrollIntoView({ block: "start" });
+        });
+    }
     const sidebarRef = useRef<HTMLDivElement | null>(null);
     const followLatestRef = useRef(true);
     const mediaReferences = references.filter(item => ["image", "video", "audio"].includes(item.kind));
@@ -126,6 +169,7 @@ export function CanvasAssistantSidebar(props: Props) {
 
     useEffect(() => {
         const generation = ++inputGeneration.current;
+        setTarget(undefined);
         setDraftLoaded(false); setLoadedDraftIdentity(null); setDraft(""); setAttachments([]); setSelectedSkills([]); setResultSelection(null); setUploads([]); setInputError(""); setAvailableSkills([]); setSkillsOpen(false); setSkillInstallOpen(false); setReferencePickerOpen(false);
         void readAssistantInputDraft(assistant.canvasId).then(saved => {
             if (generation !== inputGeneration.current) return;
@@ -302,6 +346,7 @@ export function CanvasAssistantSidebar(props: Props) {
     }, [approvalFeedback, approvalRunning, approvalSubmitting, assistant, visibleApproval]);
 
     const send = useCallback(() => {
+        if (targetBlocked || invalidPlan || (designTeam && !designRun && teamQuery.isFetching)) return;
         const text = draft;
         const { planMode, message } = parsePlanCommand(text);
         if ((!message && !attachments.length) || readOnly || !draftLoaded || loadedDraftIdentity !== draftIdentity || uploads.length || attachments.some(item => attachmentRangeError(item)) || assistant.awaitingReceipt || assistant.sessionBusy || assistant.supplementBusy || questionPending || confirmPending || (assistant.streaming && !assistant.canSupplement)) return;
@@ -314,8 +359,14 @@ export function CanvasAssistantSidebar(props: Props) {
         const assetReferences = [...new Set([...referencedAssetIdsInPrompt(text), ...attachments.flatMap(item => item.assetId ? [item.assetId] : [])])]
             .map((id) => ({ kind: "asset" as const, id }));
         // 计划模式只对这一条消息生效：命令前缀已剥掉，下一条消息回到普通模式。
-        void assistant.send(message, assistant.streaming ? [] : attachedIds, assetReferences, { attachments, skills: selectedSkills, planMode });
-    }, [assistant, attachedIds, attachments, confirmPending, draft, draftIdentity, draftLoaded, loadedDraftIdentity, questionPending, readOnly, selectedSkills, uploads.length]);
+        const designAction = target && designRun ? { kind: target.kind, ownerId: target.ownerId,
+            value: target.stage, runId: designRun.runId, revision: target.revision } : preview && !planMode && !assistant.streaming ?
+            { kind: "start" as const, runId: "", revision: 0, value: preview.version, outputs: selectedPlan?.outputs } : undefined;
+        setTarget(undefined);
+        setTeamTab(undefined);
+        void assistant.send(target ? "@" + target.owner + " " + message : message, assistant.streaming ? [] : attachedIds,
+            assetReferences, { attachments, skills: selectedSkills, planMode, designAction });
+    }, [assistant, target, targetBlocked, designRun, invalidPlan, preview, selectedPlan, designTeam, teamQuery.isFetching, attachedIds, attachments, confirmPending, draft, draftIdentity, draftLoaded, loadedDraftIdentity, questionPending, readOnly, selectedSkills, uploads.length]);
 
     const startResize = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
         event.preventDefault();
@@ -373,7 +424,11 @@ export function CanvasAssistantSidebar(props: Props) {
         <div className="canvas-assistant-panel" data-canvas-no-zoom>
             <header className="canvas-assistant-header">
                 <div className="canvas-assistant-heading">
+                    {designTeam && <DesignMembers key={JSON.stringify([assistant.canvasId, assistant.sessionId, designTeam.agentId])}
+                        team={designTeam} onTarget={selectMember} turns={teamTurns} agents={assistant.agents} run={teamQuery.data?.run}
+                        onTurn={locateTurn} onManage={() => navigate("/assistants")} />}
                     <CanvasAssistantAgentPicker
+                        separateAvatar={!!designTeam}
                         agents={assistant.agents}
                         selected={assistant.selectedAgent}
                         selectedId={assistant.agentId}
@@ -399,6 +454,13 @@ export function CanvasAssistantSidebar(props: Props) {
                     <Button type="text" size="small" aria-label="关闭助手" icon={<X className="size-4" />} onClick={() => assistant.setOpen(false)} />
                 </Tooltip>
             </header>
+            {preview && <DesignPlan plan={preview} scope={teamScope} selected={selectedPlan} onChange={setPlanSelection} />}
+            {!preview && assistant.agentId.startsWith("od_team_") && (
+                <DesignStages query={teamQuery} onTurn={locateTurn} actionHost={teamActions} selection={{ nodes: attachedIds, attachments, skills: selectedSkills }}
+                    onLocate={onLocateNodes} key={JSON.stringify([assistant.canvasId, assistant.agentId, assistant.sessionId])} assistant={assistant}
+                    disabled={composerDisabled || assistant.awaitingReceipt || questionPending || confirmPending || !!uploads.length || attachments.some((a) => !!attachmentRangeError(a))} />
+            )}
+
             {assistant.selectedAgent?.designInfo && (
                 <details className="max-h-44 shrink-0 overflow-auto break-words px-3 py-1 text-xs">
                     <summary className="cursor-pointer">助手范围与交付示例</summary>
@@ -406,14 +468,9 @@ export function CanvasAssistantSidebar(props: Props) {
                     <p>{assistant.selectedAgent.designInfo.boundary}</p>
                     <p>示例 · {assistant.selectedAgent.designInfo.example}</p>
                     <p>工具上限 · {assistant.selectedAgent.toolIds.join("、") || "仅咨询"}</p>
-                    <p>本轮已选 {attachedIds.length} 个节点、{attachments.length} 个附件。计划模式不写入，成员只读。</p>
+                    <p>本轮已选 {attachedIds.length} 个节点、{attachments.length} 个附件。计划模式不写入。</p>
                     {assistant.selectedAgent.designInfo.firstModel && <p>团队首阶段模型 · {assistant.selectedAgent.designInfo.firstModel}</p>}
                 </details>
-            )}
-            {assistant.agentId.startsWith("od_team_") && (
-                <DesignStages selection={{ nodes: attachedIds, attachments, skills: selectedSkills }}
-                    onLocate={onLocateNodes} key={assistant.agentId + assistant.sessionId} assistant={assistant}
-                    disabled={composerDisabled || assistant.awaitingReceipt || questionPending || confirmPending || !!uploads.length || attachments.some((a) => !!attachmentRangeError(a))} />
             )}
 
             {sidePanelEntries.length > 0 ? (
@@ -456,7 +513,10 @@ export function CanvasAssistantSidebar(props: Props) {
                 </div>
             ) : null}
 
-            <div ref={logRef} className="canvas-assistant-log" onScroll={() => { const node = logRef.current; if (node) followLatestRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 48; }}>
+            {teamQuery.data?.run && !assistant.streaming && <DesignResults key={teamScope} run={teamQuery.data.run}
+                assistant={assistant} view={view} select={next => setTeamTab({ scope: teamScope, view: next })}
+                onTurn={locateTurn} onLocate={onLocateNodes} />}
+            <div ref={logRef} style={view === "对话" ? undefined : { display: "none" }} className="canvas-assistant-log" onScroll={() => { const node = logRef.current; if (node) followLatestRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 48; }}>
                 {assistant.historyError ? <div className="canvas-assistant-notice" role="status"><span>{assistant.historyError}</span><Button size="small" onClick={() => void assistant.reloadHistory()}>重新读取</Button></div> : !assistant.historyLoaded && !isAssistantProviderUnreadyReason(assistant.status?.reason) ? <p className="canvas-assistant-meta" role="status">正在读取对话…</p> : null}
                 {assistant.historyLoaded && turnCount === 0 && !assistant.pendingUserText && !assistant.pendingAttachments.length ? (
                     <div className="canvas-assistant-empty">
@@ -472,6 +532,7 @@ export function CanvasAssistantSidebar(props: Props) {
                 {assistant.turns.map((turn) => (
                     <CanvasAssistantTurnView
                         key={turn.turnId}
+                        stageRecord={stageRecords.has(turn.turnId)}
                         turn={turn}
                         canvasId={assistant.canvasId}
                         sessionId={assistant.sessionId}
@@ -556,6 +617,8 @@ export function CanvasAssistantSidebar(props: Props) {
                 ) : null}
             </div>
 
+            {assistant.agentId.startsWith("od_team_") && <div className="canvas-team-host" ref={setTeamActions} />}
+
             {/* AskUser 问询卡片：模型停泊等回答时就在这里，回答或取消后才会续跑。 */}
             <CanvasAssistantQuestionCard
                 canvasId={assistant.canvasId}
@@ -588,7 +651,11 @@ export function CanvasAssistantSidebar(props: Props) {
                 canSupplement={assistant.canSupplement}
                 supplementBusy={assistant.supplementBusy}
                 hasAttachments={inputReady && attachments.length > 0}
-                inputBusy={!draftLoaded || loadedDraftIdentity !== draftIdentity || assistant.awaitingReceipt || questionPending || confirmPending || uploads.length > 0 || attachments.some(item => Boolean(attachmentRangeError(item)))}
+                memberMentions={assistant.streaming ? undefined : memberStages(designRun).map(stage => ({
+                    key: stage.key, label: stage.owner + " · " + stage.task, select: () => selectMember(stage.key),
+                }))}
+                memberPicker={designRun && !assistant.streaming && <MemberPicker run={designRun} select={selectMember} />}
+                inputBusy={targetBlocked || invalidPlan || (!!designTeam && !designRun && teamQuery.isFetching) || !draftLoaded || loadedDraftIdentity !== draftIdentity || assistant.awaitingReceipt || questionPending || confirmPending || uploads.length > 0 || attachments.some(item => Boolean(attachmentRangeError(item)))}
                 onFiles={addFiles}
                 onOpenReferences={() => { setReferencePickerOpen(value => !value); setSkillsOpen(false); }}
                 onOpenSkills={() => { setSkillsOpen(value => !value); setReferencePickerOpen(false); void loadSkills(); }}
@@ -600,6 +667,8 @@ export function CanvasAssistantSidebar(props: Props) {
                     disabled={assistant.streaming || assistant.sessionBusy}
                 />}
                 inputContent={<>
+                    {target && <TargetChoice target={target} run={designRun} scope={teamScope} change={setTarget} />}
+                    {target && parsePlanCommand(draft).planMode && <p role="alert">计划模式请先移除指定成员。</p>}
                     {visibleApproval ? (
                         <CanvasAssistantApprovalDialog
                             approval={visibleApproval}

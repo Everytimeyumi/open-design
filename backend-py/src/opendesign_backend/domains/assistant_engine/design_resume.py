@@ -36,6 +36,13 @@ def resume_context(conn, data_dir, user_id, canvas_id, session_id, turn_id, agen
     inputs = {"permission_mode": mode, "selected_node_ids": turns._loads_list(prior["selected_node_ids"]),
               "asset_ids": turns._loads_list(prior["referenced_asset_ids"]),
               "skill_pins": turns._loads_list(prior["skill_pins_json"])}
+    # 每次确认都会产生新回合。仅从前一已绑定回合的成功回执继承本次创建的节点。
+    if not prior["undone"] and not prior["continuation_invalidated"]:
+        for row in turns._succeeded_by_turn(conn, user_id, previous):
+            if row["op"] == "canvas.nodes.create":
+                receipt = json.loads(row["result_json"])
+                if receipt.get("canvasId") == canvas_id:
+                    inputs["selected_node_ids"].extend(item["id"] for item in receipt["created"])
     return inputs, snapshot, delivery
 
 def parked_meta(conn, user_id, canvas_id, session_id, agent_id, reply_id, *, question):

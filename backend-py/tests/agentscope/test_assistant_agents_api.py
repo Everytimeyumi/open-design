@@ -49,7 +49,7 @@ def test_seeds_four_builtins(client):
     assert set(agents) == {"director", "visual-analyst", "storyboard-planner", "prompt-engineer"}
     assert agents["director"]["kind"] == "director" and agents["director"]["builtin"] is True
     assert agents["director"]["toolMode"] == "director"
-    assert agents["visual-analyst"]["kind"] == "preset" and agents["visual-analyst"]["toolMode"] == "read"
+    assert agents["visual-analyst"]["kind"] == "preset" and agents["visual-analyst"]["toolMode"] == "edit"
     assert agents["visual-analyst"]["skillIds"] == "*"
     assert agents["director"]["sortOrder"] < agents["visual-analyst"]["sortOrder"]
 
@@ -289,13 +289,14 @@ def test_local_design_preview_uses_actual_permissions(client):
         assert not {"canvas.node.update", "canvas.nodes.create", "canvas.generation.propose"} & set(preview["plan"])
         assert not any(op.startswith("canvas.script.") for op in preview["canvas"])
     assert "canvas.script.prepare" in cards["od_film"]["modePreview"]["storyboard"]
-    assert "canvas.script.prepare" not in cards["od_general"]["modePreview"]["storyboard"]
+    assert "canvas.script.prepare" in cards["od_general"]["modePreview"]["storyboard"]
     payload = {"schemaVersion": 1, "revision": 0, "changes": {"allowedOps": ["canvas.get"]}}
     assert client.put("/api/assistant/agents/od_creative", json=payload).status_code == 200
     updated = read()
     assert updated["od_team_brand"]["modePreview"]["canvas"] == ["canvas.get"]
     assert updated["od_team_brand"]["revision"] == 0
-    assert updated["od_creative"]["effectiveOps"] == ["canvas.get"]
+    assert updated["od_creative"]["effectiveOps"] == cards["od_creative"]["candidateOps"]
+    assert "canvas.generation.propose" in updated["od_creative"]["effectiveOps"]
     assert "builtin:AskUser" in updated["od_creative"]["modePreview"]["canvas"]
 
 
@@ -317,3 +318,29 @@ def test_read_only_design_revision_after_reset(client, monkeypatch):
     assert current["revision"] == 3 and current["enabled"] and current["name"] == "openDesign"
     monkeypatch.setenv("OPENDESIGN_DESIGN_PROFILES", "0")
     assert client.get(query + "1").status_code == 404
+
+
+def test_team_personal_settings_round_trip_without_changing_solo(client):
+    def read():
+        data = client.get("/api/assistant/agents/options").json()["data"]
+        return {card["id"]: card for card in data["designProfiles"]}
+
+    initial = read()
+    key = "od_team_ip"
+    url = "/api/assistant/agents/" + key
+    fields = {"memberDuties": {"od_illustration": "负责画面中的植物"}, "leadAccess": "edit",
+              "memberAccess": {"od_illustration": "brief"}}
+    body = {"schemaVersion": 1, "revision": 0, "changes": fields}
+    assert client.put(url, json=body).status_code == 200
+    saved = read()
+    assert saved[key]["memberDuties"] == fields["memberDuties"]
+    assert saved[key]["memberAccess"]["od_illustration"] == "brief"
+    assert saved[key]["memberAccess"]["od_copy"] == "reference"
+    assert "canvas.generation.propose" not in saved[key]["effectiveOps"]
+    assert "canvas.nodes.create" in saved[key]["effectiveOps"]
+    assert saved["od_illustration"] == initial["od_illustration"]
+    assert "canvas.generation.propose" in saved["od_illustration"]["effectiveOps"]
+    assert saved["od_copy"]["skillLabels"]["od-copy-hierarchy"] == "文案层级"
+    assert client.put(url, json=body).status_code == 409
+    assert client.put(url, json={"schemaVersion": 1, "revision": 1, "reset": True}).status_code == 200
+    assert read()[key]["memberAccess"] == initial[key]["memberAccess"]

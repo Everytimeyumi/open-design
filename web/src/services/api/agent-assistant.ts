@@ -702,7 +702,7 @@ function attachmentRequestValue({ resourceId, kind, name, mimeType, bytes, purpo
 export type AssistantSkillSelection = { skillId: string; versionId: string; contentHash: string; skillName?: string; version?: string };
 export type AssistantSupplementInput = { message: string; attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[] };
 
-export type DesignAction = { runId: string; revision: number; kind: "choose" | "redo" | "reject" | "restart" | "cancel" | "reconcile"; remember?: boolean; outputs?: string[]; value: string };
+export type DesignAction = { mode?: "balanced" | "auto"; baseVersion?: number; reason?: string; ownerId?: string; answers?: Record<string, string | string[]>; runId: string; revision: number; kind: "advance" | "acceptSuggestion" | "start" | "consult" | "assign" | "next" | "pause" | "resume" | "requirements" | "choose" | "regenerate" | "redo" | "reject" | "restart" | "cancel" | "reconcile"; remember?: boolean; outputs?: string[]; value: string };
 
 export type AgentChatRequest = {
     designAction?: DesignAction;

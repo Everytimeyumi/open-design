@@ -1,0 +1,183 @@
+/* 独立于消息列表，长回复不会把团队操作推离输入框。 */
+.canvas-team-host { display: contents; }
+.canvas-team-status,
+.canvas-team-actions {
+    flex: 0 0 auto;
+    margin: 0 16px 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--card);
+    color: var(--foreground);
+    font-size: 12px;
+    line-height: 1.6;
+    max-height: min(34vh, 320px);
+    overflow: auto;
+    overflow-wrap: anywhere;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+.canvas-team-status {
+    max-height: min(27%, 280px);
+    margin-bottom: 4px;
+    padding: 6px 10px;
+}
+.canvas-team-actions {
+    max-height: min(29%, 300px);
+    min-height: 0;
+    flex-shrink: 1;
+}
+.canvas-team-actions > * + *,
+.canvas-team-choice > * + *,
+.canvas-team-actions [role="alert"] > * + * { margin-top: 6px; }
+.canvas-team-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+}
+.canvas-team-heading span { white-space: nowrap; }
+.canvas-team-details > summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 5px 10px;
+}
+.canvas-team-toggle { font-size: 11px; }
+.canvas-team-toggle::after { content: " ⌄"; }
+.canvas-team-details[open] .canvas-team-toggle::after { content: " ⌃"; }
+.canvas-team-track {
+    grid-area: 2 / 1 / 3 / -1;
+    background: var(--border);
+    border-radius: 4px;
+    height: 3px;
+    overflow: hidden;
+}
+.canvas-team-track > span { display: block; height: 100%; background: var(--primary); }
+.canvas-team-choice > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+}
+.canvas-team-choice > summary span {
+    flex-shrink: 0;
+    border-radius: var(--radius-md);
+    padding: 3px 10px;
+    color: var(--primary-foreground);
+    background: var(--primary);
+}
+.canvas-team-choice[open] > summary .canvas-team-open,
+.canvas-team-choice:not([open]) > summary .canvas-team-close { display: none; }
+.canvas-assistant-panel:has(.canvas-team-host) .canvas-assistant-log {
+    padding-block: 10px;
+    min-height: min(12%, 80px);
+}
+.canvas-assistant-panel:has(.canvas-team-host) .canvas-assistant-log > * { flex-shrink: 0; }
+.canvas-assistant-panel:has(.canvas-team-host) { overflow-y: auto; }
+.canvas-team-status:has(.canvas-team-details[open]) { flex-shrink: 1; }
+
+.canvas-team-details { color: var(--muted-foreground); }
+.canvas-team-details summary { cursor: pointer; }
+.canvas-team-details[open] > summary { margin-bottom: 6px; }
+.canvas-team-details > div { border-top: 1px solid var(--border); padding-top: 8px; }
+.canvas-team-details strong { color: var(--foreground); }
+
+.design-members-trigger {
+    flex: none;
+    display: flex;
+    align-items: center;
+    border-radius: var(--radius-md);
+    background: transparent;
+    padding: 2px;
+    border: none;
+    cursor: pointer;
+}
+.design-members-trigger:hover, .design-members-trigger[aria-expanded=true] { background: var(--muted); }
+.design-members {
+    width: min(304px, calc(100vw - 56px));
+    max-height: min(65vh, 540px);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+}
+.design-members > button:not(.ant-btn) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 6px;
+    border: none;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.design-members > button:not(.ant-btn):hover { background: var(--muted); }
+.design-members small { display: block; color: var(--muted-foreground); }
+.design-members section { border-top: 1px solid var(--border); padding-block: 8px; }
+.canvas-team-details > .design-timeline-step {
+    position: relative;
+    padding: 8px 0 10px 16px;
+    margin-inline-start: 5px;
+    border-top: none;
+    border-inline-start: 1px solid var(--border);
+}
+.design-timeline-step::before {
+    content: "";
+    position: absolute;
+    left: -5px;
+    top: 13px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--card);
+    border: 2px solid var(--muted-foreground);
+}
+.design-timeline-step[data-complete=true]::before { background: var(--primary); border-color: var(--primary); }
+.canvas-assistant-turn[data-turn-id]:focus { outline: 1px solid var(--ring); outline-offset: 3px; }
+.design-stage-reply summary { cursor: pointer; color: var(--muted-foreground); }
+.design-stage-excerpt { overflow-wrap: anywhere; }
+.design-stage-excerpt:has(+ .design-stage-reply[open]) { display: none; }
+.design-impact { max-width: min(320px, 72vw); overflow-wrap: anywhere; max-height: 42vh; overflow-y: auto; }
+.design-question { min-width: 0; border: 0; padding: 4px 0; }
+.design-question legend { font-weight: 600; }
+.design-question button {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 4px 8px;
+    margin: 0 4px 4px 0;
+    max-width: 100%;
+    background: var(--card);
+    color: var(--foreground);
+    cursor: pointer;
+}
+.design-question button[aria-pressed=true] { background: var(--primary); color: var(--primary-foreground); }
+.design-question button span { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 3px; }
+.design-views { display: flex; gap: 4px; padding: 3px 16px; }
+.design-views button {
+    color: var(--muted-foreground);
+    padding: 4px 8px;
+    font-size: 12px;
+    border: none;
+    background: transparent;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+}
+.design-views button[aria-pressed=true] { color: var(--foreground); background: var(--muted); }
+.design-results { min-height: 0; flex: 1; overflow: auto; padding: 8px 16px; font-size: 13px; overflow-wrap: anywhere; }
+.design-results select { max-width: 100%; color: inherit; background: var(--card); }
+.design-results article { border-bottom: 1px solid var(--border); padding: 12px 0; }
+.design-results article > * + * { margin-top: 6px; }
+.design-result-text { white-space: pre-wrap; }
+.design-target { padding: 4px 10px; font-size: 12px; overflow-wrap: anywhere; }
+.design-target button[aria-pressed=true] { color: var(--primary-foreground); background: var(--primary); }
+.design-plan summary, .design-requirements summary { cursor: pointer; }
+.design-plan > * + * { margin-top: 6px; }
+.design-plan small { color: var(--muted-foreground); }
+.design-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 10px; }
+.design-compare section { background: var(--muted); padding: 10px; border-radius: var(--radius-md); }
+.design-impact select { background: var(--card); color: var(--foreground); margin: 6px; }
+.canvas-team-actions select { background: var(--card); color: var(--foreground); margin: 4px 6px; }

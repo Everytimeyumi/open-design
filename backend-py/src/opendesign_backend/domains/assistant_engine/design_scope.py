@@ -1,5 +1,6 @@
 """设计助手的首版执行范围。注册表列举和实际调用使用同一个对象。"""
 import json
+import math
 
 from ..operations.errors import permission_denied
 
@@ -7,6 +8,13 @@ STORYBOARD = {"canvas.script.prepare", "canvas.script.rows.append", "canvas.scri
 WRITES = STORYBOARD | {"canvas.node.configure", "canvas.node.move", "canvas.node.bind_asset",
           "canvas.edge.create", "canvas.node.update", "canvas.nodes.create", "canvas.generation.propose"}
 SUPPORTED = WRITES | {"builtin:AskUser", "canvas.get", "asset.get", "task.get", "model.catalog", "skill.get"}
+
+
+def valid_position(value):
+    """只允许可在画布中表示的有限二维坐标。"""
+    return (isinstance(value, dict) and set(value) == {"x", "y"}
+            and all(type(v) in (int, float) and abs(v) <= 1e7 and math.isfinite(v)
+                    for v in value.values()))
 
 
 class DesignScope:
@@ -68,7 +76,7 @@ class DesignScope:
             extra = set(args) - {"canvasId", "expectedRevision", "nodeId"}
             if op.id == "canvas.node.move":
                 pos = args.get("position")
-                if extra != {"position"} or not isinstance(pos, dict) or set(pos) != {"x", "y"}:
+                if extra != {"position"} or not valid_position(pos):
                     return denied
             elif op.id == "canvas.node.bind_asset":
                 asset = args.get("assetId")
@@ -90,7 +98,7 @@ class DesignScope:
                     or not all(isinstance(v, str) and v in self.selected for v in endpoints)
                     or endpoints[0] == endpoints[1]):
                 return denied
-            existing = {n["id"] for n in self.read_canvas()["nodes"] if n.get("type") in ("text", "image")}
+            existing = {n["id"] for n in self.read_canvas()["nodes"] if n.get("type") in ("text", "image", "video", "audio")}
             if not set(endpoints) <= existing:
                 return denied
         if op.id == "canvas.node.update":
@@ -101,16 +109,21 @@ class DesignScope:
                     isinstance(value, str) for value in patch.values()):
                 return denied
             node = next((n for n in self.read_canvas().get("nodes", []) if n.get("id") == target), None)
-            if not node or node.get("type") != "text":
+            if not node or node.get("type") not in ("text", "image", "video", "audio"):
+                return denied
+            if node["type"] != "text" and "canvas.node.configure" not in self.agent.tool_ids:
                 return denied
         if op.id == "canvas.nodes.create":
             nodes = args.get("nodes")
             if not isinstance(nodes, list) or not 1 <= len(nodes) <= 8:
                 return denied
-            types = ("text", "image") if "canvas.generation.propose" in self.agent.tool_ids else ("text",)
+            if type(args.get("expectedRevision")) is not int:
+                return denied
+            types = ("text", "image", "video", "audio") if {"canvas.node.configure", "canvas.generation.propose"}.intersection(self.agent.tool_ids) else ("text",)
             for draft in nodes:
-                if (not isinstance(draft, dict) or set(draft) - {"type", "title", "prompt"}
-                        or draft.get("type") not in types or not all(isinstance(v, str) for v in draft.values())):
+                if (not isinstance(draft, dict) or set(draft) - {"type", "title", "prompt", "position"}
+                        or draft.get("type") not in types or not all(isinstance(v, str) for k, v in draft.items() if k != "position")
+                        or ("position" in draft and not valid_position(draft["position"]))):
                     return denied
         return self.base.allows(op, params)
 
@@ -169,6 +182,7 @@ def preview_modes(cards, key, registry):
 
     draft = dict(cards[key])
     draft.pop("allowedOps", None)
+    draft.pop("leadAccess", None)
     agent = runtime_agent({**cards, key: draft}, key)
     result = {}
     for name in ("canvas", "read", "plan", "storyboard"):

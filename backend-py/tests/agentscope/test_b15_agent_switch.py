@@ -163,15 +163,16 @@ async def test_director_keeps_legacy_state(conn, env, monkeypatch, tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_team_turn_records_delegation_and_leader_context(conn, env, monkeypatch, tmp_path):
+@pytest.mark.parametrize("member_id", ["visual-analyst", "od_copy"])
+async def test_team_turn_records_delegation_and_leader_context(conn, env, monkeypatch, tmp_path, member_id):
     uid = env
-    member = agent_registry.get_agent(conn, uid, "visual-analyst")
+    member = agent_registry.require_agent(conn, uid, member_id)
     team = agent_registry.create_agent(conn, uid, {
         "name": "分镜组", "toolMode": "read",
         "teamMemberIds": [member.agent_id]}, str(tmp_path))
     leader_model = ScriptModel([
         [ToolCallBlock(id="call-9", name="TeamAssign",
-                       input=json.dumps({"member": "member_visual-analyst", "prompt": "看构图"}))],
+                       input=json.dumps({"member": f"member_{member_id}", "prompt": "看构图"}))],
         _text("团队结论：先定机位"),
     ])
     member_model = ScriptModel([_text("构图偏紧，建议拉开")])
@@ -186,7 +187,7 @@ async def test_team_turn_records_delegation_and_leader_context(conn, env, monkey
     assert len(end["delegations"]) == 1
     delegation = end["delegations"][0]
     assert delegation["status"] == "completed" and delegation["reply"] == "构图偏紧，建议拉开"
-    assert delegation["memberAgentId"] == "visual-analyst" and delegation["memberName"] == "视觉分析"
+    assert delegation["memberAgentId"] == member_id and delegation["memberName"] == member.name
     assert delegation["prompt"] == "看构图"
     assert end["toolCalls"] == []
 
@@ -202,11 +203,11 @@ async def test_team_turn_records_delegation_and_leader_context(conn, env, monkey
                                      (session_id, team.agent_id)).fetchone()[0])
     assert stored["engine"] == "agentscope-team"
     assert stored["team"]["snapshotHash"]
-    assert "member_visual-analyst" in stored["team"]["members"]
+    assert f"member_{member_id}" in stored["team"]["members"]
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("agent_id,mode", [("od_general", "canvas"), ("od_review", "read-only"),
+@pytest.mark.parametrize("agent_id,mode", [("od_general", "canvas"), ("od_review", "canvas"),
                                           ("od_brand", "canvas")])
 async def test_design_turn(conn, env, monkeypatch, tmp_path, agent_id, mode):
     monkeypatch.setattr(assistant_chat, "resolve_assistant_provider", _fake_provider)
@@ -564,7 +565,7 @@ async def test_scripted_role_matrix(conn, env, monkeypatch, tmp_path, key, scena
     end = (await _drain(conn, tmp_path, env, "abcd123400000001", key, request))[-1]
     assert end["status"] == "done" and end["agentId"] == key
     assert not end["proposals"] and not end["toolCalls"]
-    assert len(calls) == 1 and card["boundary"] in calls[0] and request in calls[0]
+    assert len(calls) == 1 and card.get("soloBoundary", card["boundary"]) in calls[0] and request in calls[0]
     assert assistant_chat._read_canvas(conn, env, "c1") == before
 
 
@@ -991,3 +992,320 @@ async def test_design_plan_prompt_matches_live_tool_specs(conn, env, monkeypatch
     assert not any(name in prompt for name in ("TaskCreate", "TaskGet", "TaskList", "TaskUpdate"))
     assert ("AskUser" in prompt) == ("AskUser" in names)
     assert not result[-1]["proposals"] and not result[-1]["toolCalls"]
+
+@pytest.mark.asyncio
+async def test_illustration_draft_formats_and_same_turn_targets(conn, env, tmp_path):
+    from opendesign_backend.domains.assistant_engine.assistant_tools import AssistantScope
+    from opendesign_backend.domains.assistant_engine.design_scope import DesignScope
+    from opendesign_backend.domains.ops.factory import build_ops_registry
+
+    agent = agent_registry.require_agent(conn, env, "od_illustration")
+    registry = build_ops_registry(tmp_path)
+    read = lambda: assistant_chat._read_canvas(conn, env, "c1")
+    scope = DesignScope(AssistantScope("c1"), agent, [], read)
+    specs = assistant_chat._agent_tool_specs(registry, conn, str(tmp_path), env, "illustration", "draft-turn",
+        scope, lambda *args: None, agent, mode="canvas", plan_mode=False, allow_generation=False, allow_proposals=True)
+    create = next(s for s in specs if s.name == "canvas.nodes.create")
+    result = json.loads(await create.handler(expectedRevision=read()["revision"], nodes=[
+        {"type": "text", "title": "A", "content": "内容"},
+        {"type": "text", "position": {"x": 23, "y": 50}, "data": {"title": "B", "body": "正文"}},
+        {"type": "image", "data": {"title": "插画"}}, {"type": "video"}, {"type": "audio"}]))
+    nodes = read()["nodes"]
+    assert [n["prompt"] for n in nodes[:2]] == ["内容", "正文"]
+    assert nodes[1]["position"] == {"x": 23, "y": 50}
+    assert "prompt" in create.input_schema["properties"]["nodes"]["items"]["properties"]
+    proposal = registry.ops["canvas.generation.propose"]
+    params = json.dumps({"canvasId": "c1", "nodeIds": [result["created"][2]["id"]]})
+    assert not scope.allows(proposal, params)
+    assert DesignScope(AssistantScope("c1"), agent, [], read).allows(proposal, params)
+    for data in ({"content": "甲", "prompt": "乙"}, {"data": {"pluginData": {}}},
+                 {"position": {"x": "1", "y": 0}}, {"data": {"body": {"bad": 1}}}):
+        with pytest.raises(ValueError):
+            await create.handler(expectedRevision=read()["revision"], nodes=[{"type": "text", **data}])
+    assert len(read()["nodes"]) == 5
+
+
+@pytest.mark.asyncio
+async def test_illustration_approved_creation_to_pending_generation(conn, env, monkeypatch, tmp_path):
+    """从空画布开始，经两次写入确认，生成单仍需用户确认，不能借用其他回合的节点。"""
+    from opendesign_backend.domains.assistant import provider
+    from opendesign_backend.domains.generation.order_store import lookup_generation_order
+    from opendesign_backend.domains.assistant import turns
+
+    def doc():
+        return assistant_chat._read_canvas(conn, env, "c1")
+
+    class DraftModel(ScriptModel):
+        async def _call_api(self, *args, **kwargs):
+            self.calls += 1
+            canvas = doc()
+            if self.calls == 1:
+                name, data = "canvas.nodes.create", {"expectedRevision": canvas["revision"], "nodes": [
+                    {"type": "text", "data": {"title": "说明", "body": "草图"}},
+                    {"type": "image", "title": "封面", "position": {"x": 500, "y": 100}, "content": "晨光插画"}]}
+            elif self.calls == 2:
+                name, data = "canvas.node.move", {"nodeId": canvas["nodes"][1]["id"],
+                    "expectedRevision": canvas["revision"], "position": {"x": 600, "y": 80}}
+            elif self.calls == 3:
+                name, data = "canvas.generation.propose", {"nodeIds": [canvas["nodes"][1]["id"]], "kind": "image"}
+            else:
+                return ChatResponse(content=_text("等待确认"), is_last=True, usage=None)
+            call = ToolCallBlock(id=f"art{self.calls}", name=name, input=json.dumps(data))
+            return ChatResponse(content=[call], is_last=True, usage=None)
+
+    model = DraftModel([])
+    monkeypatch.setattr(assistant_chat, "resolve_assistant_provider", _fake_provider)
+    monkeypatch.setattr(assistant_chat, "build_model", lambda provider, reserve_request=None: model)
+    monkeypatch.setattr(provider, "assistant_config", lambda _: {
+        "imageModel": "fixture::seedream", "revision": 3,
+        "channels": [{"id": "fixture", "enabled": True, "models": ["seedream"], "modelAliases": {},
+                      "modelProfiles": [{"model": "seedream", "capability": "image"}]}]})
+    agent_id = "od_illustration"
+    result = (await _drain(conn, tmp_path, env, "bbcc000000000001", agent_id, "创建并生成插画"))[-1]
+    assert not doc()["nodes"]
+    for i in (1, 2):
+        assert result["pendingConfirm"]["toolCalls"][0]["id"] == f"art{i}", result
+        result = [json.loads(line) async for line in assistant_chat.run_confirm(
+            conn, str(tmp_path), env, "c1", f"bbcc00000000000{i+1}", result["sessionId"],
+            [{"id": f"art{i}", "confirmed": True}], agent_id=agent_id)][-1]
+    nodes = doc()["nodes"]
+    assert nodes[0]["prompt"] == "草图" and nodes[1]["position"]["x"] == 600
+    assert len(result["proposals"]) == 1, result
+    order = lookup_generation_order(conn, env, result["proposals"][0]["proposalId"])
+    assert order["status"] == "pending" and order["nodeIds"] == [nodes[1]["id"]]
+    assert order["targets"][0]["prompt"] == "晨光插画"
+    await _drain(conn, tmp_path, env, "bbcc000000000004", agent_id, "另起一轮")
+    assert not turns._loads_list(turns._row(conn, "bbcc000000000004")["selected_node_ids"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["truncated", "schema", "blocked", "fenced", "fenced_cut"])
+async def test_commerce_draft_recovery(conn, env, monkeypatch, tmp_path, case):
+    team = "od_team_commerce"
+    graph = design_runs._graph(design_profiles.catalog()[team])
+    good = _structured_draft(graph, "brief", "简报通过", None)
+    split = good.index("summary") + 12
+    broken = good[:split] if case != "schema" else '{"summary":"缺少字段"}'
+    if case == "fenced":
+        broken = "```json\n" + good + "\n```"
+    answer = good[split:] if case == "truncated" else broken if case == "blocked" else good
+    if case == "fenced_cut":
+        broken = "```json\n" + broken
+        answer = good[split:] + "\n```"
+    model = ScriptModel([_text(broken), _text(answer)])
+
+    def build(provider, reserve_request):
+        model.reserve = reserve_request
+        return model
+
+    monkeypatch.setattr(assistant_chat, "resolve_assistant_provider", _fake_provider)
+    monkeypatch.setattr(assistant_chat, "build_model", build)
+    lines = await _drain(conn, tmp_path, env, "aaaa000000000125", team, "青松测试")
+    result = lines[-1]
+    scope = (env, "c1", result["sessionId"], team)
+    run = design_runs.latest(conn, scope)
+    assert run["usage"][-1]["requests"] == model.calls == (1 if case == "fenced" else 2)
+    assert not any("summary" in e.get("text", "") for e in lines)
+    assert "summary" not in result["reply"]
+    if case == "blocked":
+        assert result["status"] == "failed" and result["errorReason"] == "design_stage_blocked"
+        assert run["invalidDraft"]["truncated"] and not run["ready"]
+        turn = design_runs.StageTurn(conn, scope, "regen", {
+            "kind": "regenerate", "runId": run["id"], "revision": run["revision"], "value": "brief"})
+        assert turn.key == "brief" and not turn.run.get("repair")
+        assert "青松测试" in turn.prepare(design_profiles.runtime_agent(run["snapshot"], team)).persona
+    else:
+        assert result["reply"] == "简报通过" and result["status"] == "done"
+        assert run["ready"] == ["evidence", "appearance"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["empty", "unauthorized", "timeout"])
+async def test_team_draft_recovery_limits(conn, env, monkeypatch, tmp_path, case):
+    import asyncio
+    team = "od_team_commerce"
+    graph = design_runs._graph(design_profiles.catalog()[team])
+    good = json.loads(_structured_draft(graph, "brief", "简报", None))
+    draft = {"empty": "  ", "unauthorized": json.dumps({**good, "assetIds": ["other"]}),
+             "timeout": '{"summary":"半截'}[case]
+
+    class Response(ScriptModel):
+        async def _call_api(self, *args, **kwargs):
+            if self.calls:
+                self.reserve()
+                await asyncio.sleep(5)
+                raise AssertionError("修复必须遵守原截止时间")
+            return await super()._call_api(*args, **kwargs)
+
+    model = Response([_text(draft)])
+
+    def build(provider, reserve_request):
+        model.reserve = reserve_request
+        return model
+
+    monkeypatch.setattr(assistant_chat, "resolve_assistant_provider", _fake_provider)
+    monkeypatch.setattr(assistant_chat, "build_model", build)
+    monkeypatch.setattr(assistant_chat, "STAGE_TIMEOUT_SECONDS", 0.5)
+    result = (await _drain(conn, tmp_path, env, "aaaa000000000126", team, "测试"))[-1]
+    run = design_runs.latest(conn, (env, "c1", result["sessionId"], team))
+    assert not result["proposals"] and not run.get("attempt")
+    assert run["usage"][-1]["requests"] == (2 if case == "timeout" else 1)
+    if case == "timeout":
+        assert result["errorReason"] == "turn_timeout" and not run["current"]
+    elif case == "empty":
+        assert result["status"] == "failed" and "重试" in result["reply"] and run["ready"] == ["brief"]
+    else:
+        assert "未授权" in run["invalidDraft"]["error"] and run["state"] == "blocked"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("team,limit", [(True, 0), (True, 2048), (False, 0), (False, None)])
+async def test_assistant_output_limit_on_wire(conn, env, tmp_path, monkeypatch, team, limit):
+    import socket
+
+    import httpx2
+
+    config = {**_fake_provider(None)[0], "baseUrl": "https://api-inference.modelscope.cn/v1",
+              "model": "Qwen/Qwen3.8-Flash-Next"}
+    if limit is not None:
+        config["maxTokens"] = limit
+    original = config.copy()
+    graph = design_runs._graph(design_profiles.catalog()["od_team_ip"])
+    good = _structured_draft(graph, "brief", "简报", None)
+    sent = []
+
+    async def send(self, request, **kwargs):
+        sent.append(json.loads(request.content))
+        value = (good[:12] if len(sent) == 1 else good[12:]) if team else "收到"
+        chunk = {"id": "fake", "object": "chat.completion.chunk", "created": 1, "model": config["model"],
+                 "choices": [{"index": 0, "delta": {"content": value}, "finish_reason": "stop"}]}
+        return httpx2.Response(200, request=request, headers={"content-type": "text/event-stream"},
+                               content=f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n")
+
+    monkeypatch.setattr(socket.socket, "connect", lambda *a: pytest.fail("离线请求禁止联网"))
+    monkeypatch.setattr(httpx2.AsyncClient, "send", send)
+    monkeypatch.setattr(assistant_chat, "resolve_assistant_provider", lambda _: (config, ""))
+    monkeypatch.setattr(assistant_chat, "resolve_model_provider", lambda *a: (None, ""))
+    agent = "od_team_ip" if team else "od_illustration"
+    result = (await _drain(conn, tmp_path, env, "aaaa000000000127", agent, "测试"))[-1]
+    assert result["status"] == "done", result
+    assert len(sent) == (2 if team else 1)
+    for body in sent:
+        assert "max_tokens" not in body
+        if limit:
+            assert body["max_completion_tokens"] == limit
+        else:
+            assert "max_completion_tokens" not in body
+    assert config == original
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("existing", [True, False])
+async def test_ip_brief_closes_locally(conn, env, tmp_path, monkeypatch, existing):
+    team = "od_team_ip"
+    graph = design_runs._graph(design_profiles.catalog()[team])
+    data = json.loads(_structured_draft(graph, "brief", "已核对", None))
+    data["source"] = "用户简报，尚未生成。"
+    broken = json.dumps(data, ensure_ascii=False)[:-2]
+    model = ScriptModel([_text(broken)])
+    monkeypatch.setattr(assistant_chat, "resolve_assistant_provider", _fake_provider)
+
+    def build(provider, reserve_request):
+        model.reserve = reserve_request
+        return model
+
+    monkeypatch.setattr(assistant_chat, "build_model", build)
+    action = None
+    if existing:
+        assistant_agent_state.ensure_tables(conn)
+        session = assistant_chat.assistant_sessions.ensure_current(conn, env, "c1")
+        scope = (env, "c1", session, team)
+        run = design_runs.start(conn, scope, "aaaa000000000128")
+        run = design_runs.record(conn, scope, run, "brief", graph["brief"]["owner"], broken, authority=([], []))
+        assert run["invalidDraft"]["truncated"]
+        action = {"kind": "redo", "value": "brief", "runId": run["id"], "revision": run["revision"]}
+    lines = [json.loads(line) async for line in assistant_chat.run_chat(
+        conn, str(tmp_path), env, "c1", "aaaa000000000129", "修复草稿格式" if existing else "设计角色",
+        turn_input={"permission_mode": "canvas", "design_action": action}, agent_id=team)]
+    result = lines[-1]
+    assert model.calls == (0 if existing else 1)
+    assert result["status"] == "done" and result["reply"] == data["summary"]
+    assert not result["toolCalls"] and not result["proposals"]
+    scope = (env, "c1", result["sessionId"], team)
+    updated = design_runs.latest(conn, scope)
+    assert updated["ready"] == ["outline", "voice"]
+    assert updated["current"] == {"brief": 2 if existing else 1}
+    assert updated["usage"][-1]["requests"] == model.calls
+    assert updated["usage"][-1]["recovery"] == "repair"
+    assert design_runs.content(conn, scope, updated, "brief", full=True)["source"] == data["source"]
+    if existing:
+        assert design_runs.content(conn, scope, run, "brief") == broken
+        assert updated["usage"][-1]["requests"] == updated["usage"][-1]["toolSteps"] == 0
+
+
+@pytest.mark.parametrize("case", ["incomplete", "missing", "other_field", "reference", "oversize", "review"])
+def test_brief_local_repair_rejects_uncertain_draft(case):
+    from types import SimpleNamespace
+    from opendesign_backend.domains.assistant_engine import design_recovery
+
+    graph = design_runs._graph(design_profiles.catalog()["od_team_ip"])
+    data = json.loads(_structured_draft(graph, "brief", "简报", None))
+    data["source"] = "来自用户。"
+    if case == "missing":
+        data.pop("goal")
+    if case == "other_field":
+        data.pop("summary")
+        data["summary"] = "未完成。"
+    if case == "reference":
+        data = {"nodeIds": ["unselected"], **data}
+    if case == "oversize":
+        data["variable"] = ["样" * 10000] * 7
+    if case == "incomplete":
+        data["source"] = "来自"
+    stage = SimpleNamespace(key="review" if case == "review" else "brief", run={"stages": graph}, refs={})
+    assert design_recovery.close_brief(stage, json.dumps(data, ensure_ascii=False)[:-2], [], []) is None
+
+
+@pytest.mark.asyncio
+async def test_team_consult_assign_and_pause(conn, env, monkeypatch, tmp_path):
+    team = "od_team_brand"
+    graph = design_runs._graph(design_profiles.catalog()[team])
+    replies = [_structured_draft(graph, "brief", "面向青年", None), "建议减少装饰",
+               _structured_draft(graph, "explore_od_visual", "简约设计", None)]
+
+    def build(provider, reserve_request=None):
+        model = ScriptModel([_text(replies.pop(0))])
+        model.reserve = reserve_request
+        return model
+
+    monkeypatch.setattr(assistant_chat, "resolve_assistant_provider", _fake_provider)
+    monkeypatch.setattr(assistant_chat, "build_model", build)
+    end = (await _drain(conn, tmp_path, env, "afbc000000000001", team, "品牌设计"))[-1]
+    scope = (env, "c1", end["sessionId"], team)
+    original = design_runs.latest(conn, scope)
+    assert original["current"] == {"brief": 1}
+
+    async def submit(index, kind, key="", owner=""):
+        run = design_runs.latest(conn, scope)
+        action = {"kind": kind, "value": key, "ownerId": owner, "runId": run["id"], "revision": run["revision"]}
+        lines = [json.loads(line) async for line in assistant_chat.run_chat(
+            conn, str(tmp_path), env, "c1", f"afbc{index:012x}", "保持简约",
+            turn_input={"permission_mode": "canvas", "design_action": action}, agent_id=team)]
+        return lines[-1]
+
+    with monkeypatch.context() as offline:
+        offline.setattr(assistant_chat, "resolve_assistant_provider", lambda *_: pytest.fail("不应调用模型"))
+        for index, kind in enumerate(["pause", "requirements", "resume"], start=2):
+            assert (await submit(index, kind, "保留绿色" if kind == "requirements" else ""))["status"] == "done"
+    assert (await submit(5, "assign", "delivery", graph["delivery"]["owner"]))["status"] == "failed"
+    assert (await submit(6, "consult", "brief", "od_copy"))["status"] == "failed"
+    advice = await submit(7, "consult", "brief", graph["brief"]["owner"])
+    assert advice["status"] == "done" and "减少装饰" in advice["reply"]
+    assert not advice["proposals"] and not advice["toolCalls"] and not advice["change"]
+    unchanged = design_runs.latest(conn, scope)
+    assert unchanged["current"] == original["current"] and unchanged["ready"] == original["ready"]
+    assert unchanged["usage"][-1]["intent"] == "consult"
+    assert not unchanged["usage"][-1]["inputs"]["tools"]
+    assert (await submit(8, "assign", "explore_od_visual", "od_visual"))["status"] == "done"
+    assert design_runs.latest(conn, scope)["current"] == {"brief": 1, "explore_od_visual": 1}
+    assert replies == []

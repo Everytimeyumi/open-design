@@ -1,9 +1,10 @@
-import { Button, Input, Popover } from "antd";
+import { Button, Input, Popover, Select } from "antd";
 import { Plus, Search, X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 
-import { AgentAvatar, AgentBadge } from "@/components/assistant/agent-identity";
-import type { AssistantAgent } from "@/services/api/assistant-agents";
+import { AgentAvatar } from "@/components/assistant/agent-identity";
+import type { AssistantAgent, MemberModes } from "@/services/api/assistant-agents";
+import { TeamSeat } from "./team-seat";
 import { TOOL_MODE_LABEL } from "@/services/api/assistant-agents";
 
 type Props = {
@@ -11,11 +12,17 @@ type Props = {
     selectedIds: string[];
     max: number;
     selfId: string | null;
+    modes: MemberModes;
+    onMode: (id: string, mode: MemberModes[string]) => void;
+    fixed: boolean;
+    duties: Record<string, string>;
+    onDuty: (id: string, duty: string) => void;
+    readOnly: boolean;
     onChange: (ids: string[]) => void;
 };
 
 /** 团队成员选择：只列启用、非导演、非团队、非自己、未入队的助手。 */
-export function AssistantAgentMemberPicker({ agents, selectedIds, max, selfId, onChange }: Props) {
+export function AssistantAgentMemberPicker({ agents, selectedIds, max, selfId, onChange, modes, onMode, readOnly, fixed, duties, onDuty }: Props) {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState("");
     const inputRef = useRef<HTMLInputElement>(null);
@@ -59,7 +66,7 @@ export function AssistantAgentMemberPicker({ agents, selectedIds, max, selfId, o
                         <AgentAvatar agentId={agent.agentId} name={agent.name} kind={agent.kind} size={24} />
                         <span className="assistant-member-row-main">
                             <span className="assistant-member-row-name">{agent.name}</span>
-                            <span className="assistant-member-row-meta">{TOOL_MODE_LABEL[agent.toolMode]} · {agent.description || "没有描述"}</span>
+                            <span className="assistant-member-row-meta">{TOOL_MODE_LABEL[agent.designInfo?.memberMode ?? agent.toolMode]} · {agent.description || "没有描述"}</span>
                         </span>
                     </button>
                 )) : <p className="assistant-member-empty">{query.trim() ? "没有匹配的助手" : "没有可加入的助手"}</p>}
@@ -71,22 +78,24 @@ export function AssistantAgentMemberPicker({ agents, selectedIds, max, selfId, o
         <div className="assistant-member-picker">
             {selected.length ? (
                 <div className="assistant-member-selected">
-                    {selected.map((agent) => (
-                        <div key={agent.agentId} className="assistant-member-selected-row">
-                            <AgentAvatar agentId={agent.agentId} name={agent.name} kind={agent.kind} size={36} />
-                            <div className="assistant-member-selected-main">
-                                <div className="assistant-member-selected-name">
-                                    {agent.name}
-                                    <AgentBadge kind={agent.kind} toolMode={agent.toolMode} />
-                                </div>
-                                <span className="assistant-member-selected-description">{agent.description || "没有描述"}</span>
-                            </div>
-                            <Button type="text" size="small" aria-label={`移除成员 ${agent.name}`} icon={<X className="size-3.5" />} onClick={() => onChange(selectedIds.filter((id) => id !== agent.agentId))} />
-                        </div>
-                    ))}
+                    {selected.map((agent) => {
+                        const id = agent.agentId;
+                        const locked = readOnly || (agent.designInfo?.memberMode ?? agent.toolMode) === "read";
+                        const mode = modes[id] === "brief" ? "brief" : locked ? "read" : modes[id] ?? (agent.builtin ? "read" : "edit");
+                        return <TeamSeat key={id} id={id} name={agent.name} duty={duties[id] ?? ""}
+                            onDuty={value => onDuty(id, value)} summary={agent.description}
+                            instruction={agent.persona} permission={!agent.enabled ? "不可用" : mode === "brief" ? "仅接收任务" : mode === "read" ? "只读" : "可编辑"}
+                            action={!fixed && <Button type="text" size="small" aria-label={`移除成员 ${agent.name}`} icon={<X className="size-3.5" />}
+                                onClick={() => onChange(selectedIds.filter(key => key !== id))} />}>
+                            <Select<MemberModes[string]> size="small" aria-label={`${agent.name} 的团队权限`} className="w-32" value={mode}
+                                options={[{ value: "brief", label: "仅接收任务" }, { value: "read", label: "只读" },
+                                    { value: "edit", label: "可编辑", disabled: locked }]}
+                                onChange={value => onMode(id, value)} />
+                        </TeamSeat>;
+                    })}
                 </div>
-            ) : <p className="assistant-member-empty">还没有成员。成员只读，不能继续委派。</p>}
-            <Popover
+            ) : <p className="assistant-member-empty">添加助手后可分别设置权限。</p>}
+            {!fixed && <Popover
                 trigger="click"
                 open={open}
                 onOpenChange={(next) => { setOpen(next); if (next) requestAnimationFrame(() => inputRef.current?.focus()); else setQuery(""); }}
@@ -96,7 +105,7 @@ export function AssistantAgentMemberPicker({ agents, selectedIds, max, selfId, o
                 overlayClassName="assistant-member-popover"
             >
                 <Button size="small" icon={<Plus className="size-3.5" />} disabled={selectedIds.length >= max}>{selectedIds.length >= max ? `已满 ${max} 人` : "添加成员"}</Button>
-            </Popover>
+            </Popover>}
         </div>
     );
 }

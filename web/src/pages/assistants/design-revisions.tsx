@@ -7,6 +7,7 @@ import { readDesignRevision, type DesignProfile } from "@/services/api/assistant
 const fields: Record<string, string> = {
     name: "显示名称", persona: "补充要求", description: "用途", enabled: "启用模板", lead: "负责人",
     members: "成员", memberOrder: "席位顺序", modelKey: "对话模型", allowedSkills: "方法范围",
+    memberAccess: "成员权限", memberDuties: "团队职责", leadAccess: "负责人交付权限",
     allowedOps: "工具范围", limits: "请求与工具限额", stageEdits: "阶段规则", useProjectMemory: "使用项目方向",
 };
 

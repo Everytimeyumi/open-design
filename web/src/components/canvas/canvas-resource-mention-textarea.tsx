@@ -38,9 +38,12 @@ type MentionState = {
     query: string;
 };
 
+export type MemberMention = { key: string; label: string; select: () => void };
+
 type Props = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | "value"> & {
     value: string;
     references: CanvasResourceReference[];
+    memberMentions?: MemberMention[];
     onSelectReference?: (reference: CanvasResourceReference) => CanvasResourceReference | undefined;
     onChange: (value: string) => void;
     onSubmit?: () => void;
@@ -66,7 +69,7 @@ const EMPTY_ISSUES: CanvasReferenceIssue[] = [];
 const EMPTY_REFERENCES: CanvasResourceReference[] = [];
 
 export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Props>(function CanvasResourceMentionTextarea(
-    { value, references, onSelectReference, onChange, onSubmit, onKeyDown, className, containerClassName, style, highlightLabels = true, mentionMenuWidth = 320, sendOnEnter = true, onContentSizeChange, includeAssetLibrary = false, activeDropReferenceId, onReferenceFilesDrop, autoLinkEnabled = false, nodeSectionLabel = "画布节点", referenceIssues = EMPTY_ISSUES, selectedAssetReferences = EMPTY_REFERENCES, referenceAction, onReferenceActionHandled, onSelectionRangeChange, caretRequest, ...props },
+    { value, references, memberMentions, onSelectReference, onChange, onSubmit, onKeyDown, className, containerClassName, style, highlightLabels = true, mentionMenuWidth = 320, sendOnEnter = true, onContentSizeChange, includeAssetLibrary = false, activeDropReferenceId, onReferenceFilesDrop, autoLinkEnabled = false, nodeSectionLabel = "画布节点", referenceIssues = EMPTY_ISSUES, selectedAssetReferences = EMPTY_REFERENCES, referenceAction, onReferenceActionHandled, onSelectionRangeChange, caretRequest, ...props },
     forwardedRef,
 ) {
     const rawTheme = useActiveTheme();
@@ -284,7 +287,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
         setAutoLinkCursor(cursor);
         const prefix = nextValue.slice(0, cursor);
         const match = /@([^\s@,.;:!?，。；：！？、)\]}】）]*)$/.exec(prefix);
-        if (!match || !availableReferences.length) {
+        if (!match || (!availableReferences.length && !memberMentions?.length)) {
             closeMention();
             return;
         }
@@ -424,6 +427,16 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
         props.onBlur?.(event as unknown as FocusEvent<HTMLTextAreaElement>);
     };
 
+    const members = mention && !replacingTokenRef.current
+        ? memberMentions?.filter(item => item.label.toLowerCase().includes(mention.query.toLowerCase())) ?? [] : [];
+    const candidateCount = candidates.length + members.length;
+    const selectedIndex = Math.max(0, Math.min(activeIndex, candidateCount - 1));
+    const selectMember = (member: MemberMention) => {
+        if (!mention) return;
+        closeMention();
+        updateValue(value.slice(0, mention.start) + value.slice(mention.end), mention.start);
+        member.select();
+    };
     const handleMentionOrAutoLinkKeyDown = (event: KeyboardEvent<HTMLElement>) => {
         if (event.key === "Enter" && (event.nativeEvent.isComposing || composingRef.current || event.keyCode === 229)) return true;
         if (autoLinkMatch && event.key === "Tab" && !event.shiftKey && !event.nativeEvent.isComposing && !composingRef.current) {
@@ -431,20 +444,21 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
             insertAutoLink(autoLinkMatch);
             return true;
         }
-        if (mention && candidates.length) {
+        if (mention && candidateCount) {
             if (event.key === "ArrowDown") {
                 event.preventDefault();
-                setActiveIndex((index) => index < 0 ? 0 : (index + 1) % candidates.length);
+                setActiveIndex((index) => index < 0 ? 0 : (index + 1) % candidateCount);
                 return true;
             }
             if (event.key === "ArrowUp") {
                 event.preventDefault();
-                setActiveIndex((index) => index < 0 ? candidates.length - 1 : (index - 1 + candidates.length) % candidates.length);
+                setActiveIndex((index) => index < 0 ? candidateCount - 1 : (index - 1 + candidateCount) % candidateCount);
                 return true;
             }
             if (event.key === "Enter" || event.key === "Tab") {
                 event.preventDefault();
-                insertReference(candidates[activeIndex < 0 ? 0 : Math.min(activeIndex, candidates.length - 1)]);
+                if (selectedIndex < members.length) selectMember(members[selectedIndex]);
+                else insertReference(candidates[selectedIndex - members.length]);
                 return true;
             }
             if (event.key === "Escape") {
@@ -462,10 +476,10 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
     } as CSSProperties;
     const menuAnchor = useRichEditor ? editorRef.current : textareaRef.current;
     const handleMenuNavigate = (direction: "up" | "down") => {
-        if (!candidates.length) return;
+        if (!candidateCount) return;
         setActiveIndex((index) => {
-            if (direction === "down") return index < 0 ? 0 : (index + 1) % candidates.length;
-            return index < 0 ? candidates.length - 1 : (index - 1 + candidates.length) % candidates.length;
+            if (direction === "down") return index < 0 ? 0 : (index + 1) % candidateCount;
+            return index < 0 ? candidateCount - 1 : (index - 1 + candidateCount) % candidateCount;
         });
     };
     const menu = mention && menuAnchor ? (
@@ -478,7 +492,10 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
             filteredReferences={candidates}
             query={mention.query}
             cursorOffset={mention.end}
-            activeReferenceId={activeIndex >= 0 ? candidates[Math.min(activeIndex, candidates.length - 1)]?.id : undefined}
+            activeReferenceId={activeIndex >= 0 ? candidates[selectedIndex - members.length]?.id : undefined}
+            members={members}
+            activeMember={activeIndex >= 0 ? members[selectedIndex]?.key : undefined}
+            onMember={selectMember}
             preferredWidth={mentionMenuWidth}
             onQueryChange={(query) => {
                 setMention((current) => current ? { ...current, query } : current);

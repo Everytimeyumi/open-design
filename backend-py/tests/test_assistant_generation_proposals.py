@@ -74,10 +74,12 @@ def test_team_leader_can_propose_but_not_submit():
     assert allow_proposals is True
 
 
-def test_readonly_and_preset_agents_cannot_propose():
+def test_preset_proposals_require_edit_access():
     assert assistant_chat.generation_capabilities(_agent("agent_read", "read"), (), "canvas") == (False, False)
     assert assistant_chat.generation_capabilities(
-        _agent("preset-agent", "edit", builtin=True), (), "canvas") == (False, False)
+        _agent("preset-agent", "edit", builtin=True), (), "canvas") == (False, True)
+    assert assistant_chat.generation_capabilities(
+        _agent("preset-agent", "edit", builtin=True), (), "read-only") == (False, False)
 
 
 def test_team_member_cannot_propose():

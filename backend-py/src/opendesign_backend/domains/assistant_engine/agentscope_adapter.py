@@ -106,7 +106,9 @@ def build_model(provider, reserve_request=None) -> Any:
         raise ValueError(f"unsupported assistant protocol: {protocol}")
     credential = OpenAICredential(api_key=SecretStr(provider.get("apiKey") or ""),
                                   base_url=(provider.get("baseUrl") or "").strip() or None)
-    parameters = OpenAIChatModel.Parameters(max_tokens=int(provider.get("maxTokens") or 4096))
+    # 未配置时交给服务端决定，避免推理与正文共享客户端强加的输出上限。
+    limit = int(provider.get("maxTokens") or 0)
+    parameters = OpenAIChatModel.Parameters(max_tokens=limit or None)
     model = OpenAIChatModel(credential=credential, model=provider["model"], parameters=parameters,
                             stream=True, context_size=int(provider.get("contextWindow") or 128000),
                             client_kwargs={"max_retries": 0})
@@ -128,6 +130,11 @@ async def explain_tool_calls(model: Any, system_prompt: str, tool_calls: list[di
         "1) 要做什么；2) 影响哪些文件/命令/节点；3) 是否容易撤销；4) 风险级别与注意事项。"
         "只做解释，不要执行操作，不要调用任何工具。\n\n待确认操作：\n"
         + json.dumps(payload, ensure_ascii=False))
+    return await reply_without_tools(model, system_prompt, prompt)
+
+
+async def reply_without_tools(model, system_prompt, prompt):
+    """单次无工具调用，不共享会话或挂载业务工具。"""
     agent = Agent(
         name="openDesignExplain", system_prompt=system_prompt or "", model=model,
         toolkit=Toolkit(), injection_config=InjectionConfig(inject_runtime_state=False),

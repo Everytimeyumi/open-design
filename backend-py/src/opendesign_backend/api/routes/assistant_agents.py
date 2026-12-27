@@ -68,13 +68,16 @@ def register(app, ctx):
                     item = agent.public()
                     card = cards[key]
                     item["designInfo"] = {"example": card["example"], "category": card.get("category"),
-                                          "boundary": card.get("boundary", ""),
+                                          "boundary": design_profiles.role_boundary(card),
+                                          "memberMode": card.get("mode"), "lead": card.get("lead"),
                                           "unavailable": [cards[k]["name"] for k in card["unavailable"]]}
                     if card["kind"] == "team":
-                        from ...domains.assistant_engine.design_runs import _graph
-                        first = next(iter(_graph(card).values()))
-                        item["designInfo"]["firstModel"] = (agent.model_key if first["owner"] == card["lead"] else
-                                                            cards[first["owner"]].get("modelKey") or agent.model_key)
+                        from ...domains.assistant_engine.design_runs import preview_plan
+                        plan = preview_plan(cards, key)
+                        item["designInfo"]["plan"] = plan
+                        first_owner = plan["stages"][0]["ownerId"]
+                        item["designInfo"]["firstModel"] = (agent.model_key if first_owner == card["lead"] else
+                                                            cards[first_owner].get("modelKey") or agent.model_key)
                     if names.count(agent.name) > 1:
                         item["name"] += f"（{key}）"
                     items.append(item)
@@ -101,8 +104,11 @@ def register(app, ctx):
         defaults = design_profiles.bases(conn, _user_id)
         from ...domains.ops.factory import build_ops_registry
         from ...domains.assistant_engine.design_scope import preview_modes
+        from ...domains.skills import BUILTIN_SKILL_SEED
+        skill_names = {s["skill_id"]: s["skill_name"] for s in BUILTIN_SKILL_SEED}
         registry = build_ops_registry(data_dir)
         for key, card in cards.items():
+            card["skillLabels"] = {k: skill_names.get(k, k) for k in card.get("skills", []) + card.get("optional", [])}
             card["modePreview"] = preview_modes(cards, key, registry)
             if card["kind"] == "team":
                 from ...domains.assistant_engine.design_runs import _graph

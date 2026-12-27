@@ -39,7 +39,7 @@ SYSTEM_PROMPT = (
 
 MEMBER_SYSTEM_PROMPT = (
     "你是 openDesign 画布创作团队的成员，只负责领导委派给你的子任务。"
-    "你只能读取当前画布与相关素材，不能修改画布，也不能发起生成提案；生成方案由团队领导汇总后提出。"
+    "按本队授权使用画布工具。不能发起生成提案，生成方案由团队领导汇总后提出。"
     "把任务结论直接、完整地返回给领导；不要面向最终用户寒暄，不要等待用户补充。"
     "如果信息不足，明确说明缺什么，并给出你基于现有信息能得到的结论。")
 
@@ -65,6 +65,9 @@ def _builtin_tool_specs(conn, data_dir, user_id, agent, *, plan_mode=False, allo
                         turn_id="", log_agent=""):
     """按助手的 toolMode 上限、toolIds（含 builtin:*）与 planMode 构造 AgentScope 内置工具。"""
     allowed = agent_registry.allowed_builtin_ids(agent.tool_mode)
+    if agent.builtin and agent.kind != "director":
+        # 扩展的是画布能力，不自动授予工作区写文件或命令执行权限。
+        allowed &= agent_registry.allowed_builtin_ids("read")
     if agent.tool_ids or agent.design_version:
         allowed &= set(agent.tool_ids)
     names = []
@@ -92,7 +95,7 @@ def generation_capabilities(agent, members=(), mode="canvas"):
 
     - 内置导演单人回合：可提案，且保留 external 提交工具（调用只会停泊等用户确认）。
     - 可编辑自定义助手 / 团队领导：可提案，但没有 external 提交工具。
-    - 只读助手、预设助手、团队成员：不可提案。
+    - 只读助手、团队成员：不可提案。
     """
     if agent is None:
         return False, False
@@ -102,11 +105,8 @@ def generation_capabilities(agent, members=(), mode="canvas"):
     if agent.design_version:
         return False, (not members and mode == "canvas" and agent.tool_mode == "edit"
                        and "canvas.generation.propose" in agent.tool_ids)
-    if agent.kind == "preset":
-        # 预设助手固定只读：不能提出生成方案。
-        return False, False
     if members:
-        # 团队回合里只有领导持有工具；成员恒为只读，由领导汇总后提案。
+        # 成员可以按分工编辑，生成方案统一由负责人提出。
         if agent.kind != "team":
             return False, False
         if agent.tool_mode == "read":
@@ -134,6 +134,8 @@ def system_prompt_for_turn(canvas_id, permission_mode="canvas", selected_node_id
                            agent=None, members=(), role="leader", plan_mode=False):
     context = {"currentCanvasId": canvas_id, "permissionMode": permission_mode,
                "selectedNodeIds": list(selected_node_ids or [])}
+    if role == "member" and agent is not None and agent.handoff_only:
+        return "\n".join([_agent_identity(agent), "仅根据负责人交接的资料完成本团队任务，不读取画布、不调用工具、不申请生成。"])
     if agent is not None and agent.design_version:
         from .design_scope import STORYBOARD, WRITES
         editable = (permission_mode == "canvas" and agent.tool_mode == "edit" and not plan_mode
@@ -144,18 +146,18 @@ def system_prompt_for_turn(canvas_id, permission_mode="canvas", selected_node_id
             if STORYBOARD.intersection(agent.tool_ids):
                 rule += "分镜只写脚本正文，每次最多八行。先说明提示词联动，已绑定的媒体必须同时选中，保留手动修改。"
             if "canvas.nodes.create" in agent.tool_ids:
-                rule += ("可新建文本与图片草稿节点，不能把草稿称为生成结果。"
-                         if "canvas.generation.propose" in agent.tool_ids else "可新建文本节点。")
+                rule += ("可新建文本与图片草稿节点，也可新建视频和音频草稿。用 prompt 写正文或生成提示词，不能把草稿称为生成结果。经确认在本轮新建的节点也属于选区。"
+                         if "canvas.node.configure" in agent.tool_ids or "canvas.generation.propose" in agent.tool_ids else "可新建文本节点，用 prompt 传正文。")
             if "canvas.edge.create" in agent.tool_ids:
-                rule += "只可连接已选中的文本或图片节点。"
+                rule += "只可连接已选中的文本或媒体节点。"
             if "canvas.node.update" in agent.tool_ids:
-                rule += "仅可编辑选中文本节点的标题和正文。"
+                rule += "可编辑选中文本节点的标题和正文。"
             if "canvas.node.move" in agent.tool_ids:
                 rule += "仅可移动明确选中的节点。"
             if "canvas.node.bind_asset" in agent.tool_ids:
                 rule += "仅可将已引用素材绑定至选中的同类型媒体节点。"
             if "canvas.node.configure" in agent.tool_ids:
-                rule += "仅可设置选中媒体节点的草稿参数，不能提交生成。"
+                rule += "可修改选中媒体的标题、提示词和草稿参数，不能直接提交生成。"
             if "canvas.generation.propose" in agent.tool_ids:
                 rule += "仅为选中的已配置节点准备提案，不能直接生成。"
             else:
@@ -180,7 +182,7 @@ def system_prompt_for_turn(canvas_id, permission_mode="canvas", selected_node_id
     if role == "member":
         identity = _agent_identity(agent)
         tool_rule = ("\n画布工具只能读取；canvasId 必须使用 currentCanvasId。"
-                     if agent is None or agent.tool_mode == "read"
+                     if agent is None or agent.tool_mode == "read" or permission_mode == "read-only" or plan_mode
                      else "\n你按分配到的工具工作；修改画布/文件或执行命令前必须经过用户确认，"
                           "不能绕过确认；生成方案由团队领导汇总提出。canvasId 必须使用 currentCanvasId。")
         prompt = (MEMBER_SYSTEM_PROMPT + "\n\n" + identity
@@ -189,7 +191,7 @@ def system_prompt_for_turn(canvas_id, permission_mode="canvas", selected_node_id
     if agent is None or agent.kind == "director":
         return base + ("\n\n" + _PLAN_MODE_PROMPT if plan_mode else "")
     sections = [base, _agent_identity(agent)]
-    if agent.tool_mode == "read" or agent.kind == "preset":
+    if agent.tool_mode == "read" or permission_mode == "read-only":
         sections.append("你是只读助手：只能读取画布与素材，不能修改画布，也不能提出生成方案。")
         if plan_mode:
             sections.append(_PLAN_MODE_PROMPT)
@@ -199,7 +201,8 @@ def system_prompt_for_turn(canvas_id, permission_mode="canvas", selected_node_id
         writable = any(m.tool_mode != "read" for m in members)
         roster = "\n".join(
             f"- {m.name}（内部标识 {agent_registry.participant_name(m.agent_id, 'member')}）："
-            f"{m.description or '按名称理解任务'}" for m in members)
+            f"{m.description or '按名称理解任务'}（{'仅接收任务' if m.handoff_only else '只读' if m.tool_mode == 'read' else '可编辑'}）"
+            for m in members)
         member_rule = ("3. 成员按各自分配的工具工作；可编辑成员的写画布/文件/命令操作会先经用户确认。"
                        "改动画布与准备生成方案由你汇总，生成仍需用户在弹窗中确认。"
                        if writable else
@@ -466,7 +469,7 @@ _CANCELLED = object()
 STAGE_TIMEOUT_SECONDS = 90
 
 
-async def _start_drive(engine, message, turn_id, resume=None, confirm=None, timeout=None, observe=None):
+async def _start_drive(engine, message, turn_id, resume=None, confirm=None, timeout=None, observe=None, transform=None):
     """reply_stream 跑在独立任务里：cancel 取消任务即可停正在生成的轮次。
 
     AgentScope 的 UserInterruptEvent 只对停泊（等确认/等外部执行）的回复有效，
@@ -487,6 +490,8 @@ async def _start_drive(engine, message, turn_id, resume=None, confirm=None, time
             else:
                 evidence = await observe() if observe else ""
                 stream = engine.reply_stream(message + ("\n\n" + evidence if evidence else ""))
+            if transform:
+                stream = transform(stream)
             async with asyncio.timeout(timeout) as deadline:
                 async for event in stream:
                     if deadline.expired():
@@ -562,6 +567,8 @@ def _agent_tool_specs(registry, conn, data_dir, user_id, session_id, turn_id, sc
                       agent, *, mode, plan_mode, allow_generation, allow_proposals,
                       log_agent="", allow_ask=True):
     """一个助手（领导/成员/单人）的完整工具表：画布 ops + AgentScope 内置工具。"""
+    if agent.handoff_only:
+        return []
     specs = build_ops_tools(registry, conn, user_id, session_id, turn_id, scope,
                             turn_guard=guard, allow_generation=allow_generation,
                             allow_proposals=allow_proposals,
@@ -643,7 +650,14 @@ def _construct_engine(conn, data_dir, user_id, canvas_id, session_id, turn_id, a
             member_scope = scope_for_turn(conn, user_id, turn_id, canvas_id, member_mode,
                                           plan_mode=plan_mode)
             if member.design_version:
-                member_scope = DesignScope(member_scope, member, (), dict)
+                from dataclasses import replace
+                from .design_scope import DesignScope
+                from ..assistant import turns
+                row = turns._row(conn, turn_id)
+                selection = turns._loads_list(row["selected_node_ids"]) if row else []
+                member_scope = DesignScope(member_scope, member, selection, lambda: _read_canvas(conn, user_id, canvas_id))
+                member = replace(member, tool_ids=tuple(t for t in member.tool_ids
+                    if t != "canvas.generation.propose" and t in registry.ops and member_scope.visible(registry.ops[t])))
                 member_scope.budget = budget
             member_tools = _agent_tool_specs(
                 registry, conn, data_dir, user_id, session_id, turn_id, member_scope, guard,
@@ -738,7 +752,7 @@ async def run_chat(conn, data_dir, user_id, canvas_id, turn_id, message, session
     state_blob = assistant_agent_state.load_state_for(conn, session_id, agent.agent_id)
     action = inp.get("design_action")
     local_decision = (agent.design_version and agent.team_member_ids and not plan_mode
-                      and isinstance(action, dict) and action.get("kind") in ("cancel", "reject", "reconcile"))
+                      and isinstance(action, dict) and action.get("kind") in ("cancel", "reject", "reconcile", "pause", "resume", "requirements", "acceptSuggestion"))
     provider, reason = None, ""
     if not local_decision:
         provider, reason = (resolve_model_provider(data_dir, agent.model_key)
@@ -833,7 +847,7 @@ async def run_chat(conn, data_dir, user_id, canvas_id, turn_id, message, session
                 stage = StageTurn(conn, (user_id, canvas_id, session_id, agent.agent_id),
                                   turn_id, inp.get("design_action"), data_dir=data_dir)
                 if stage.paused:
-                    proj.text = ("中断回合已结算，未重发任何操作。请核对画布和历史记录后决定下一步。"
+                    proj.text = stage.control_message or ("中断回合已结算，未重发任何操作。请核对画布和历史记录后决定下一步。"
                                  if stage.reconciled else "已取消团队任务，保留已有草稿和操作结果。请在历史记录中核对。"
                                  if stage.run.get("cancelled") else "已暂停，保留现有草稿。请在阶段列表中返工后重新确认。")
                     yield _line({"type": "session", "sessionId": session_id, "turnId": turn_id})
@@ -870,8 +884,15 @@ async def run_chat(conn, data_dir, user_id, canvas_id, turn_id, message, session
         if stage:
             try:
                 stage.begin(budget)
+                local_reply = stage.repair_locally(inp.get("selected_node_ids") or (), inp.get("asset_ids") or ())
             except ValueError as err:
+                stage.settle("failed")
                 yield finish(status="failed", error=str(err), error_reason="design_stage_blocked")
+                return
+            if local_reply is not None:
+                proj.text = local_reply
+                yield _line({"type": "session", "sessionId": session_id, "turnId": turn_id})
+                yield finish(status="done")
                 return
         engine_registry.register(turn_id, engine, session_id, request_id=request_id)
         engine_registry.register_live(turn_id, proj, session_id)
@@ -888,10 +909,19 @@ async def run_chat(conn, data_dir, user_id, canvas_id, turn_id, message, session
         if executor.design_version:
             visible_pins = [p for p in visible_pins or [] if p["skillId"] in executor.skill_ids
                             and "skill.get" in executor.tool_ids]
+        transform = None
+        if stage and stage.key and not stage.consult:
+            from . import design_recovery
+
+            def transform(stream):
+                return design_recovery.collect(
+                    stream, stage, lambda: _agent_model(data_dir, executor, provider, reserve_request),
+                    inp.get("selected_node_ids") or (), inp.get("asset_ids") or ())
+
         queue, drive_task = await _start_drive(
             engine, assistant_context.render_user_text(message, visible_pins,
                                                        inp.get("attachments")), turn_id,
-            timeout=STAGE_TIMEOUT_SECONDS if stage and stage.key else None, observe=observe)
+            timeout=STAGE_TIMEOUT_SECONDS if stage and stage.key else None, observe=observe, transform=transform)
         yield _line({"type": "session", "sessionId": session_id, "turnId": turn_id})
         # 宿主 attach 序列：显式 livePlan 行 → 投影初始化空快照 → 起始 plan 事件行。
         yield _line({"type": "plan", "plan": None})
@@ -903,8 +933,7 @@ async def run_chat(conn, data_dir, user_id, canvas_id, turn_id, message, session
             if agent.design_version and event.kind == "delegate" and event.data.get("phase") == "start":
                 budget.spend_tool_step()
             for payload in proj.project(event):
-                if not (stage and stage.key and payload.get("type") == "text_snapshot"):
-                    yield _line(payload)
+                yield _line(payload)
         parked_saved = (engine.parked_tool_calls()
                         if getattr(engine, "parked_tool_calls") and members
                         else (proj.parked or None)) or None
@@ -931,12 +960,16 @@ async def run_chat(conn, data_dir, user_id, canvas_id, turn_id, message, session
             stage.settle("cancelled" if proj.cancelled else "paused")
         if stage and not proj.cancelled and not parked_saved:
             try:
-                proj.text = stage.finish(proj.text, nodes=inp.get("selected_node_ids") or (),
+                proj.text = stage.finish(stage.draft if stage.key and not stage.consult else proj.text, nodes=inp.get("selected_node_ids") or (),
                                          assets=inp.get("asset_ids") or ())
-                if stage.key:
+                if stage.key and not stage.consult:
                     yield _line({"type": "text_snapshot", "text": proj.text})
+                    if stage.run.get("invalidDraft") or stage.run.get("review", {}).get("error"):
+                        yield finish(status="failed", error=proj.text, error_reason="design_stage_blocked")
+                        return
             except ValueError as err:
                 stage.settle("failed")
+                proj.text = str(err) if stage.key and not stage.draft.strip() else ""
                 yield finish(status="failed", error=str(err), error_reason="design_stage_blocked")
                 return
         yield finish(change=change, status="unanswered" if proj.cancelled else "done")

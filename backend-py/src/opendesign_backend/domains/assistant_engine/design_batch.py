@@ -7,6 +7,7 @@ import re
 from ...runtime.dbutil import _tx
 from ..operations import store
 from .assistant_tools import _current_tool_call
+from .design_scope import valid_position
 
 
 def _digest(value):
@@ -43,12 +44,40 @@ def _readback(scope, created, drafts):
     return {"canvasId": scope.canvas_id, "revision": doc["revision"], "created": rows, "manualChanges": changed}
 
 
+def _draft_fields(draft):
+    """兼容模型常用的正文字段，但不透传嵌套对象和插件参数。"""
+    data = draft.pop("data", {})
+    if not isinstance(data, dict) or set(data) - {"title", "prompt", "content", "body"}:
+        raise ValueError("data 只接受标题和正文，请用 title 和 prompt 传入文本")
+    if "position" in draft and not valid_position(draft["position"]):
+        raise ValueError("position 需要数字坐标 x 和 y，也可以省略以自动排版")
+    for name, keys in (("title", ("title",)), ("prompt", ("prompt", "body", "content"))):
+        values = [src.pop(k) for src in (draft, data) for k in keys if k in src]
+        if values:
+            if not all(isinstance(v, str) and v == values[0] for v in values):
+                raise ValueError(f"节点 {name} 需要唯一的文本值，请检查重复字段")
+            draft[name] = values[0]
+    if set(draft) - {"type", "title", "prompt", "position"}:
+        raise ValueError("节点仅支持 type、title、prompt、position 和 tempId")
+    return draft
+
+
 def batch_tool(tool, conn, user_id, session_id, scope, op):
     """扩展新设计助手的建节点工具。应用层拆批，不修改公共画布接口。"""
     schema = json.loads(json.dumps(tool.input_schema))
     schema["properties"]["batchKey"] = {
         "type": "string", "description": "同一交付的稳定代号，使用字母、数字、横线或下划线。重试保持不变。"}
-    schema["properties"]["nodes"]["maxItems"] = 64
+    types = ["text", "image", "video", "audio"] if {"canvas.node.configure", "canvas.generation.propose"}.intersection(scope.agent.tool_ids) else ["text"]
+    schema["properties"]["nodes"].update(minItems=1, maxItems=64, items={
+        "type": "object", "additionalProperties": False, "required": ["type"],
+        "properties": {"type": {"type": "string", "enum": types}, "title": {"type": "string"},
+                       "prompt": {"type": "string", "description": "文本正文或媒体生成提示词"},
+                       "content": {"type": "string"}, "body": {"type": "string"},
+                       "data": {"type": "object", "additionalProperties": False,
+                                "properties": {k: {"type": "string"} for k in ("title", "body", "content", "prompt")}},
+                       "tempId": {"type": "string", "pattern": "^[a-zA-Z0-9_-]{1,64}$"},
+                       "position": {"type": "object", "required": ["x", "y"], "additionalProperties": False,
+                                    "properties": {"x": {"type": "number"}, "y": {"type": "number"}}}}})
 
     async def create(**args):
         key = args.pop("batchKey", None)
@@ -67,7 +96,7 @@ def batch_tool(tool, conn, user_id, session_id, scope, op):
                         or alias in aliases):
                     raise ValueError("临时 ID 重复或格式无效")
                 aliases[alias] = i
-            normalized.append(draft)
+            normalized.append(_draft_fields(draft))
 
         operation_ids = []
         reused = []
@@ -118,7 +147,10 @@ def batch_tool(tool, conn, user_id, session_id, scope, op):
             if existing:
                 reused.extend(item["id"] for item in result["created"])
             created.extend(result["created"])
+            # 本轮经批准的新建结果可立即配置和提案。跨轮复用的旧节点不自动授权。
+            if not existing:
+                scope.selected = scope.selected.union(item["id"] for item in result["created"])
         return read_result(created)
 
     return replace(tool, input_schema=schema, handler=create,
-                   description="创建草稿节点，tempId 可选且唯一，返回 nodeMap。同一会话相同原稿自动复用。另建副本或超过 8 项须指定 batchKey。重试保留原代号和完整原稿，核对 manualChanges，不覆盖手改。")
+                   description="创建草稿节点，正文或生成提示词放在 prompt，省略 position 自动排版。tempId 可选且唯一，返回 nodeMap。同一会话相同原稿自动复用。另建副本或超过 8 项须指定 batchKey。重试保留原代号和完整原稿，核对 manualChanges，不覆盖手改。")
