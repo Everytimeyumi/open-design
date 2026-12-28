@@ -102,20 +102,24 @@ class Server:
             return await response(self.proc.stdout, self.serial, on_event=self._observe)
 
 
-async def open_server(binary, root, *, ephemeral=False):
+async def open_server(binary, root, *, ephemeral=False, dynamic_tools=False, image_dir=None):
     """强制使用 ChatGPT 授权与指定凭据模式，核实生效目录后才能读取账号。"""
     store = "ephemeral" if ephemeral else "keyring"
     env = isolated_env(root)
+    if sys.platform == "darwin" and not ephemeral:
+        # 虚拟 HOME 会使 macOS 默认钥匙串查找失败。移除覆盖，由系统解析；
+        # 保留专用 CODEX_HOME，并在下方核实实际路径及 keyring 策略。
+        env.pop("HOME")
     proc = await asyncio.create_subprocess_exec(
         binary, "app-server", "--stdio", "--forced-login-method", "chatgpt",
-        "-c", f'cli_auth_credentials_store="{store}"', cwd=root, env=env,
+        "-c", f'cli_auth_credentials_store="{store}"', cwd=image_dir or root, env=env,
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.DEVNULL, limit=1 << 20)
+        stderr=asyncio.subprocess.DEVNULL, limit=(45 if image_dir else 1) << 20)
     server = Server(proc)
     try:
         hello = await server.request("initialize", {
             "clientInfo": {"name": "opendesign_probe" if ephemeral else "opendesign", "version": "1.0.0"},
-            "capabilities": {"experimentalApi": ephemeral}})
+            "capabilities": {"experimentalApi": ephemeral or dynamic_tools}})
         if hello.get("codexHome") != env["CODEX_HOME"]:
             raise ProtocolError("unexpected_home")
         await server.request("initialized", {})

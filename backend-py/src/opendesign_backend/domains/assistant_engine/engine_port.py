@@ -29,6 +29,8 @@ class ToolSpec:
     handler: Callable[..., Any]
     read_only: bool = False
     external: bool = False
+    # 仅限宿主校验过的设计草稿操作，仍按写工具串行执行。
+    direct_draft: bool = False
 
 
 @dataclass(frozen=True)

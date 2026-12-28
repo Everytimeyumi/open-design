@@ -20,6 +20,7 @@ test("设备码仅发起端可见，取消、成功和退出都清除显示", as
         const ctx = await browser.newContext();
         let state = "disconnected";
         let starts = 0;
+        const calls: string[] = [];
         await ctx.route("**/*", async route => {
             const request = route.request();
             const url = new URL(request.url());
@@ -29,6 +30,16 @@ test("设备码仅发起端可见，取消、成功和退出都清除显示", as
             if (url.pathname === "/api/assistant/ui-session") return route.fulfill({ json: { code: 0, data: { token: "fake-session" } } });
             if (request.method() !== "POST" || request.headers()["x-opendesign-ui-session"] !== "fake-session") return route.abort();
             const action = url.pathname.split("/").pop();
+            if (action === "chat" || action === "image") {
+                calls.push(url.pathname);
+                if (action === "chat") return route.fulfill({ status: 404, json: { code: 404 } });
+                if (request.postDataJSON().confirmed !== true) return route.abort();
+                return route.fulfill({ json: { code: 0, data: { png: "AAAA", verified: false } } });
+            }
+            if (action === "inventory") return route.fulfill({ json: { code: 0, data: {
+                connected: true, models: [{ model: "sample", efforts: ["low", "high"], speeds: ["fast"], imageInput: true }],
+                windows: [{ usedPercent: 30, windowDurationMins: 300 }],
+            } } });
             if (action === "start") { starts++; state = "pending"; }
             if (action === "cancel" || action === "logout") state = "disconnected";
             return route.fulfill({ json: { code: 0, data: { state, ...(action === "start" ? { userCode: "FAKE-TEST" } : {}) } } });
@@ -52,9 +63,33 @@ test("设备码仅发起端可见，取消、成功和退出都清除显示", as
         await button("设备码登录").click();
         await code.waitFor();
         state = "connected";
+        await page.getByText(/剩余 70%/).waitFor();
+        await page.getByRole("button", { name: "high", exact: true }).click();
+        await page.getByRole("button", { name: "fast", exact: true }).click();
+        await page.getByText(/加速可能消耗更多额度/).waitFor();
+        await button("保存预设").click();
+        await page.getByText("已保存在本机").waitFor();
+        await page.reload();
+        await button("已存预设").click();
+        await page.getByRole("button", { name: /sample · high/ }).click();
+        await button("更新同名预设").waitFor();
+        expect(await page.getByRole("button", { name: "fast", exact: true }).getAttribute("aria-pressed")).toBe("true");
+        await button("跟随模型").click();
+        await button("更新同名预设").click();
+        await page.getByText("已保存在本机").waitFor();
+        await button("使用套餐额度").click();
+        await page.getByPlaceholder("输入问题或图片创作要求").fill("测试");
+        await button("咨询助手").click();
+        await page.getByText(/未切换渠道/).waitFor();
+        await button("确认生图").click();
+        await page.getByText(/仅供预览/).waitFor();
+        expect(await button("作为新节点插入画布").count()).toBe(0);
+        expect(calls).toEqual(["/api/assistant/codex/chat", "/api/assistant/codex/image"]);
+        await page.keyboard.press("Escape");
         await button("退出 Codex").click();
         await button("设备码登录").waitFor();
         expect(await code.count()).toBe(0);
+        expect(await page.getByText(/剩余 70%/).count()).toBe(0);
         state = "busy";
         await page.reload();
         await page.getByRole("link", { name: "重新打开授权页" }).waitFor();

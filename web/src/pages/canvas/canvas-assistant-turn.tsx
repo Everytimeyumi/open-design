@@ -31,6 +31,8 @@ type Props = {
     /** Proposals whose 生成 click is still being checked or submitted. */
     runningProposalIds?: ReadonlySet<string>;
     generationDisabled?: boolean;
+    reviewing?: string[];
+    automaticStep?: boolean;
     onLocate: (nodeIds: string[]) => void;
     onUndo: (turnId: string) => void;
     onRunProposal: (proposal: AssistantGenerationProposal, turnId: string) => void;
@@ -64,7 +66,7 @@ export function CanvasAssistantUserMessage({ text, selectedCount, continuationId
     );
 }
 
-export function CanvasAssistantTurnView({ stageRecord, turn, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, onLocate, onUndo, onRunProposal, onReviewProposal, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onContinue, nodes, mentionLabels, onCheckResults, reasoningOpen, onReasoningOpenChange }: Props) {
+export function CanvasAssistantTurnView({ reviewing, automaticStep, stageRecord, turn, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, onLocate, onUndo, onRunProposal, onReviewProposal, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onContinue, nodes, mentionLabels, onCheckResults, reasoningOpen, onReasoningOpenChange }: Props) {
     const { message } = App.useApp();
     const config = useEffectiveConfig();
     const toolCardEntries = usePluginSlot("assistant.toolCard");
@@ -89,12 +91,13 @@ export function CanvasAssistantTurnView({ stageRecord, turn, canvasId, sessionId
 
     return (
         <div className="canvas-assistant-turn" data-turn-id={turn.turnId} tabIndex={-1}>
-            <CanvasAssistantUserMessage text={turn.userText} selectedCount={turn.selectedNodeIds?.length ?? 0} continuationId={turn.continuationId} mentionLabels={mentionLabels} />
+            {!automaticStep && <CanvasAssistantUserMessage text={turn.userText} selectedCount={turn.selectedNodeIds?.length ?? 0} continuationId={turn.continuationId} mentionLabels={mentionLabels} />}
             <CanvasAssistantAttachments attachments={turn.attachments || []} />
             {(turn.skills || []).map(skill => <span className="canvas-assistant-chip" key={skill.skillId}>{assistantSkillLabel(skill)}</span>)}
             <AgentIdentity agentId={turn.agentId} name={turn.agentName || "导演"} kind={turn.agentKind || "director"} />
             {/* 思考过程默认折叠，与下面的正文分开；工具活动和改动卡片仍在正文之后。 */}
             <AssistantReasoning segments={turn.reasoning || []} open={Boolean(reasoningOpen)} onOpenChange={(open) => onReasoningOpenChange?.(open)} />
+            {turn.selectedModel && <p className="canvas-assistant-meta">{turn.selectedModel.replace(/^codex:([^:])/, "Codex · $1").replace("::", " · ")}</p>}
             {turn.reply && stageText.length > 800 ? (
                 <div>
                     <p className="design-stage-excerpt">{stageText.slice(0, 140)}…</p>
@@ -186,6 +189,7 @@ export function CanvasAssistantTurnView({ stageRecord, turn, canvasId, sessionId
             ) : null}
 
             {(turn.proposals || []).map((proposal) => {
+                if (reviewing?.includes(proposal.proposalId)) return null;
                 const prefix = `proposal:${proposal.proposalId}:`;
                 const admittedOnCanvas = Boolean(nodes?.some((node) => (node.metadata?.taskClientOperationId || "").startsWith(prefix)));
                 const started = handledProposals.has(proposal.proposalId) || admittedOnCanvas;

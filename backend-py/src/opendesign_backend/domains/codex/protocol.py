@@ -1,5 +1,6 @@
 """Codex 协议边界。只解析当前请求，未经验证的路径、附件和工具不触发副作用。"""
 import base64
+import hashlib
 from dataclasses import dataclass, field
 import json
 import re
@@ -125,3 +126,14 @@ def image_candidate(event: dict, thread: str, turn: str, source_digest: str | No
         return None
     width, height = image_dimensions(data)
     return data if 0 < width * height <= 32_000_000 else None
+
+
+def inline_reference(data: bytes) -> tuple[dict, str]:
+    """将已核实归属的 PNG 参考图编码为本轮输入并绑定源摘要，不传本机路径。"""
+    if not isinstance(data, bytes) or not 24 <= len(data) <= MAX_IMAGE_BYTES or not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ProtocolError("invalid_reference")
+    width, height = image_dimensions(data)
+    if not 0 < width * height <= 32_000_000:
+        raise ProtocolError("invalid_reference")
+    encoded = base64.b64encode(data).decode("ascii")
+    return {"type": "image", "url": "data:image/png;base64," + encoded}, hashlib.sha256(data).hexdigest()

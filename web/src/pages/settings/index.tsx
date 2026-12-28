@@ -1,3 +1,4 @@
+import { useInventory } from "@/services/creation-inventory";
 import { CodexCard, isCodexHost } from "./codex-card";
 import { App, Button } from "antd";
 import { ArrowLeft } from "lucide-react";
@@ -32,6 +33,7 @@ export default function SettingsPage() {
     const [activeTab, setActiveTab] = useState<ConfigSectionKey>(initialSection === "models" ? "channels" : initialSection);
     const config = useConfigStore((state) => state.config);
     const effectiveConfig = useEffectiveConfig();
+    const { inventory } = useInventory(false);
     const updateConfig = useConfigStore((state) => state.updateConfig);
     const shouldPromptContinue = searchParams.get("continue") === "1";
     const userChannels = config.channels.filter((channel) => channel.scope !== "system");
@@ -60,7 +62,7 @@ export default function SettingsPage() {
             focusInvalidChannelField(invalidChannel);
             return;
         }
-        if (!effectiveConfig.channels.some(isChannelReady)) {
+        if (!effectiveConfig.channels.some(isChannelReady) && !(inventory?.connected && inventory.models?.length)) {
             selectSection("channels");
             message.error(customChannelsEnabled ? (shouldPromptContinue ? "请先完成至少一个渠道的 Base URL、API Key 和模型配置" : "当前没有可用渠道，请先完成连接信息和模型配置") : "当前没有可用的系统模型，请联系管理员配置系统渠道");
             return;

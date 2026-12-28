@@ -1,5 +1,5 @@
 import "./design-stages.css";
-import { useDesignSequence } from "./use-design-sequence";
+import type { useDesignSequence } from "./use-design-sequence";
 import { ReworkButton } from "./design-rework";
 import { DirectionQuestions, decisionSummary, type Answers } from "./design-questions";
 import { designStageView, stageActivity, stageHandoffs } from "./design-stage-view";
@@ -31,8 +31,9 @@ export function useDesignRun(assistant: CanvasAssistantController) {
     });
 }
 
-export function DesignStages({ query, onTurn, actionHost, assistant, disabled, onLocate, selection }: {
+export function DesignStages({ query, sequence, onTurn, actionHost, assistant, disabled, onLocate, selection }: {
     query: ReturnType<typeof useDesignRun>;
+    sequence: ReturnType<typeof useDesignSequence>;
     onTurn: (id: string) => void;
     actionHost: HTMLDivElement | null;
     onLocate: (ids: string[]) => void;
@@ -44,9 +45,8 @@ export function DesignStages({ query, onTurn, actionHost, assistant, disabled, o
     const [consent, setConsent] = useState("");
     const { agentId, canvasId, sessionId, streaming, sessionBusy, turns } = assistant;
 
-    const sequence = useDesignSequence(assistant);
     const run = query.data?.run;
-    if (sequence.running) return <div className="canvas-team-status" role="status">
+    if (sequence.running) return <div className="canvas-team-status canvas-team-heading" role="status">
         {sequence.stopping ? "本阶段结束后停止，不再推进。" : "团队正在连续推进"}
         <Button size="small" disabled={sequence.stopping} onClick={sequence.stop}>停止后续推进</Button>
     </div>;
@@ -111,13 +111,13 @@ export function DesignStages({ query, onTurn, actionHost, assistant, disabled, o
                 </summary>
                 {pending?.active && <Button size="small" onClick={() => void query.refetch()}>刷新运行状态</Button>}
                 {!hasAction && shareSelection}
-                {run.state === "done" && <p>可在下方指定落图内容，写入仍需确认。新任务请新建对话。</p>}
+                {run.state === "done" && <p>可在下方继续调整，生成前会请你确认。新任务请新建对话。</p>}
                 {issue && <p>草稿 v{issue.version} · {issue.error}</p>}
                 {next && <p>下一阶段模型 · {next.modelKey || "跟随默认助手模型"}</p>}
                 {!!run.usage?.length && (
                     <p>已结算 · 请求 {totals.requests}{run.limits && " / " + run.limits[0]} · 工具 {totals.tools}{run.limits && " / " + run.limits[1]}</p>
                 )}
-                {run.decision && <p className="break-words">本次方向 v{run.decision.version} · {run.decision.choice}</p>}
+                {run.decision && <p className="break-words">{run.decision.automatic ? "推荐方向" : "本次方向"} v{run.decision.version} · {run.decision.choice}</p>}
                 {run.pageDecision && <p className="break-words">代表页面 v{run.pageDecision.version} · {run.pageDecision.choice}</p>}
                 {cancelled ? <p>历史草稿与已执行的操作仍保留。请新建对话开始下一项任务。</p> : (
                     <Popconfirm title="确定取消本次团队任务？" description="将停止后续阶段，未执行提案失效，已有画布操作会保留。"

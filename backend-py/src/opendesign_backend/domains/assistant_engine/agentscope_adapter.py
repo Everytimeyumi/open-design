@@ -640,7 +640,7 @@ def _make_tool(spec: ToolSpec, *, confirm_writes: bool = False):
             return AskUser()
         return _make_external_tool(spec)
     permission = _ALLOW
-    if confirm_writes and not spec.read_only:
+    if confirm_writes and not spec.read_only and not spec.direct_draft:
         permission = PermissionDecision(
             behavior=PermissionBehavior.ASK,
             message=f"写入操作 {spec.name} 需要用户确认",

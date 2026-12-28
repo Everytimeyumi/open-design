@@ -25,6 +25,10 @@ class FakeServer:
             assert params == {"type": "chatgptDeviceCode"}
             return {"type": "chatgptDeviceCode", "loginId": "test-id", "userCode": "FAKE-CODE",
                     "verificationUrl": DEVICE_URL}
+        if method == "model/list":
+            return {"data": [{"model": "demo"}]}
+        if method == "account/rateLimits/read":
+            return {}
         if method == "account/logout":
             self.signed = None
             return {}
@@ -121,11 +125,28 @@ def test_route_checks(server, tmp_path, monkeypatch):
         for patch in ({"Origin": "https://untrusted.invalid"}, {"Origin": ""},
                       {"X-Opendesign-Client": "fake"}, {"X-Forwarded-For": "192.0.2.1"}):
             assert c.post(url, headers=headers | patch).status_code == 403
+        inventory = "/api/assistant/codex/inventory"
+        for action in ("chat", "image"):
+            path = "/api/assistant/codex/" + action
+            assert c.post(path, headers={"Origin": "http://127.0.0.1"}).status_code == 403
+            assert c.post(path, headers=headers, json={"canvasId": "foreign"}).status_code == 404
+            assert c.post(path, headers=headers, json={}).status_code == 400
+        assert c.post(inventory, headers={"Origin": "http://127.0.0.1"}).status_code == 403
+        assert c.post(inventory, headers=headers | {"Origin": "https://untrusted.invalid"}).status_code == 403
         assert not server.calls
+        assert c.post(inventory, headers=headers).json()["data"] == {"connected": False}
+        server.signed = {"type": "chatgpt", "email": "PRIVATE"}
+        listing = c.post(inventory, headers=headers)
+        assert listing.headers["cache-control"] == "no-store"
+        assert listing.json()["data"]["models"][0]["model"] == "demo"
+        assert "PRIVATE" not in listing.text
+        server.signed = None
         response = c.post(url, headers=headers)
         assert response.json()["data"] == {"state": "disconnected"}
         assert response.headers["cache-control"] == "no-store"
         assert c.post("/api/assistant/codex/start", headers=headers).json()["data"]["userCode"] == "FAKE-CODE"
+        assert c.post(inventory, headers=headers).status_code == 503
+        assert "account/login/cancel" not in server.calls
         assert "FAKE-CODE" not in c.post(url, headers=headers).text
         assert c.post("/api/assistant/codex/cancel", headers=headers).json()["data"]["state"] == "disconnected"
 
@@ -218,3 +239,48 @@ async def test_persisted_login_without_notification(server, monkeypatch):
         assert "account/logout" not in server.calls
     finally:
         await service.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("message,state", [
+    ("token exchange failed FAKE-PRIVATE", "exchange_failed"),
+    ("failed to save credentials in keyring FAKE-PRIVATE", "storage_failed"),
+    ("unexpected FAKE-PRIVATE", "failed"),
+])
+async def test_login_notice_survives_polling(server, message, state):
+    service = account.AccountService()
+    await service.action("start")
+    server.queue.put_nowait({"loginId": "test-id", "success": False, "error": message})
+    await asyncio.wait_for(service.waiter, 1)
+    for _ in range(2):
+        assert await service.action("status") == {"state": state}
+    server.signed = {"type": "chatgpt"}
+    assert await service.action("status") == {"state": "connected"}
+    server.signed = None
+    assert await service.action("status") == {"state": "disconnected"}
+
+
+@pytest.mark.parametrize("platform,ephemeral", [("darwin", False), ("darwin", True), ("linux", False)])
+@pytest.mark.asyncio
+async def test_server_keyring_home(monkeypatch, tmp_path, platform, ephemeral):
+    """只有 macOS 系统凭据库需要通过系统解析主目录，禁止继承父进程账号配置。"""
+    from opendesign_backend.domains.codex import transport
+
+    monkeypatch.setattr(transport.sys, "platform", platform)
+    monkeypatch.setenv("HOME", "/fake-parent")
+    monkeypatch.setenv("CODEX_HOME", "/fake-personal")
+    monkeypatch.setenv("OPENAI_API_KEY", "FAKE-ONLY")
+
+    async def check(*args, **kwargs):
+        env = kwargs["env"]
+        assert env["CODEX_HOME"] == str(tmp_path / "codex")
+        assert "OPENAI_API_KEY" not in env
+        if platform == "darwin" and not ephemeral:
+            assert "HOME" not in env
+        else:
+            assert env["HOME"] == str(tmp_path)
+        raise OSError("fake stop")
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", check)
+    with pytest.raises(OSError, match="fake stop"):
+        await transport.open_server("fake", tmp_path, ephemeral=ephemeral)

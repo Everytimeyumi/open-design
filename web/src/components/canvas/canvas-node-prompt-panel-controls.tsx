@@ -1,3 +1,7 @@
+import { CreationModelSelect } from "@/components/creation-model-select";
+import { useNodeImageTask } from "@/components/creation-image-dialog";
+import { codexImageInputError, isCodexModel } from "@/lib/creation-models";
+import { useCodexDefault, useInventory } from "@/services/creation-inventory";
 import { Button, InputNumber } from "antd";
 import { useMemo, type CSSProperties } from "react";
 import { ArrowUp, LoaderCircle } from "lucide-react";
@@ -37,6 +41,7 @@ export type CanvasNodeGenerationPanelPreview = {
     currentModelCompatibilityError: string;
     livePreflightError: string;
     isSubmitDisabled: boolean;
+    codexImage?: string;
 };
 
 export function useCanvasNodeGenerationPreview({
@@ -72,7 +77,10 @@ export function useCanvasNodeGenerationPreview({
         options: modelRequestOptions(config, mode),
         videoSeconds: mode === "video" ? config.videoSeconds : undefined,
     };
-    const currentModelCompatibilityError = !simpleMode && availableModels.length && config.model
+    const preferredImage = useCodexDefault("image");
+    const imageModel = node.metadata?.model || preferredImage;
+    const codexImage = mode === "image" && isCodexModel(imageModel) ? imageModel : "";
+    const currentModelCompatibilityError = codexImage ? codexImageInputError(inputSummary, !!prompt.trim()) : !simpleMode && availableModels.length && config.model
         ? modelCompatibilityError(config, config.model, { ...requirements, videoSeconds: undefined, imageSize: undefined, options: undefined })
         : "";
     const priceChannel = resolveModelChannel(config, config.model);
@@ -85,7 +93,7 @@ export function useCanvasNodeGenerationPreview({
         priceChannel,
         currentModelCompatibilityError,
         livePreflightError,
-        isSubmitDisabled,
+        isSubmitDisabled, codexImage,
     };
 }
 
@@ -187,6 +195,9 @@ export function CanvasNodePromptFooterControls({
     const rememberImageSettings = useCreationPreferencesStore((state) => state.rememberImageSettings);
     const rememberVideoSettings = useCreationPreferencesStore((state) => state.rememberVideoSettings);
     const { config, requirements, availableModels, resolvedRequirements, isSubmitDisabled } = preview;
+    const imageTask = useNodeImageTask();
+    const { inventory } = useInventory(mode === "image" && !!imageTask);
+    const unifiedImage = mode === "image" && imageTask && (preview.codexImage || inventory?.connected);
     const monochromeAccent = theme.node.activeStroke;
     const actionLabel = isRunning ? "生成中" : "生成";
 
@@ -195,7 +206,7 @@ export function CanvasNodePromptFooterControls({
             <Button
                 type="text"
                 className="canvas-node-composer-submit canvas-node-composer-submit-canvas"
-                disabled={isRunning || isSubmitDisabled}
+                disabled={isRunning || isSubmitDisabled || !!(preview.codexImage && (!imageTask || imageTask.busy || imageTask.png))}
                 style={
                     {
                         color: isSubmitDisabled ? theme.node.faint : theme.node.text,
@@ -215,7 +226,7 @@ export function CanvasNodePromptFooterControls({
         return button;
     })();
 
-    if (simpleMode) {
+    if (simpleMode && !unifiedImage) {
         return (
             <div className="canvas-node-composer-footer">
                 <span className="min-w-0 truncate px-2 text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>
@@ -242,7 +253,13 @@ export function CanvasNodePromptFooterControls({
     return (
         <div className="canvas-node-composer-footer">
             <div className={expanded ? "min-w-0 flex-1" : "canvas-node-composer-model"}>
-                {availableModels.length ? (
+                {unifiedImage ? (
+                    <CreationModelSelect kind="image" requirements={resolvedRequirements} className="w-full" compact disabled={isRunning}
+                        value={preview.codexImage || config.model}
+                        onChange={model => onConfigChange(node.id, isCodexModel(model) ? { model } :
+                            { model, ...defaultImageParamsForModel(config, model) })}
+                        onManage={() => navigateToSettings({ section: "channels", continueCreation: true })} />
+                ) : availableModels.length ? (
                     <ModelPicker
                         className="!h-7 !w-full !min-w-0 !text-[var(--fs-tiny)] !font-normal [&_img]:!size-3 [&_.lucide]:!size-3"
                         fullWidth
@@ -299,7 +316,7 @@ export function CanvasNodePromptFooterControls({
                             className="!w-14 !h-7 [&_.ant-input-number-input]:!text-[var(--fs-tiny)]"
                         />
                     </Tooltip>
-                ) : mode === "image" ? (
+                ) : preview.codexImage ? <span className="text-xs">套餐 · 1 张</span> : mode === "image" ? (
                     <>
                         <CanvasCameraControlPopover
                             cameraControl={node.metadata?.cameraControl}

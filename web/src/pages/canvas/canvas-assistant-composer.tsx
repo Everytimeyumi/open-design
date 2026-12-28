@@ -6,7 +6,7 @@ import { CanvasResourceMentionTextarea, type MemberMention } from "@/components/
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { AssistantPermissionMode } from "@/services/api/agent-assistant";
 import { PERMISSION_RANK, type AssistantPermissionCeiling } from "@/services/api/assistant-agents";
-import { CanvasAssistantModelPicker } from "./canvas-assistant-model-picker";
+import { CanvasAssistantModelPicker, type SessionPicker } from "./canvas-assistant-model-picker";
 import { parsePlanCommand } from "./canvas-assistant-plan-command";
 
 const LINE_HEIGHT = 21;
@@ -50,6 +50,8 @@ type Props = {
     permissionLocked?: boolean;
     teamAgent?: boolean;
     fixedModel?: string;
+    sessionPicker?: SessionPicker;
+    imageAction?: React.ReactNode;
     onPermissionChange?: (mode: AssistantPermissionMode) => void;
     /** 递增一次就把焦点放回输入框（审批弹窗里「调整要求」后用）。 */
     focusSignal?: number;
@@ -82,7 +84,7 @@ export function CanvasAssistantComposer({
     permissionCeiling = "full-access",
     permissionLocked,
     teamAgent,
-    fixedModel,
+    fixedModel, sessionPicker, imageAction,
     onPermissionChange,
     focusSignal,
 }: Props) {
@@ -156,13 +158,14 @@ export function CanvasAssistantComposer({
             <div className="canvas-assistant-composer-tools">
                 {onFiles ? <Tooltip title="添加参考素材"><Button type="text" size="small" aria-label="添加参考素材" disabled={disabled || inputBusy} icon={<Paperclip size={15} />} onClick={() => fileInput.current?.click()} /></Tooltip> : null}
                 {onOpenSkills ? <Tooltip title="选择技能"><Button type="text" size="small" aria-label="选择技能" disabled={disabled} icon={<Sparkles size={15} />} onClick={onOpenSkills} /></Tooltip> : null}
+                {imageAction}
                 {memberPicker}
                 {onOpenReferences ? <Button type="text" size="small" disabled={disabled} onClick={onOpenReferences}>画布素材</Button> : null}
             </div>
             <div className="canvas-assistant-composer-footer">
                 <div className="canvas-assistant-composer-settings">
                 {contextUsage}
-                <CanvasAssistantModelPicker fixed={fixedModel} busy={disabled || streaming || Boolean(modelBusy)} />
+                <CanvasAssistantModelPicker session={sessionPicker} fixed={fixedModel} busy={disabled || streaming || Boolean(modelBusy)} />
                 {planArmed ? <Tooltip title="这条消息只做调研和计划，不会改动画布"><span className="canvas-assistant-plan-model"><ListTodo className="size-3" aria-hidden="true" />计划模型</span></Tooltip> : null}
                 {onPermissionChange ? <Tooltip title={permissionHint}>
                     <Select className="canvas-assistant-permission" size="small" variant="borderless" aria-label="助手权限" value={permissionValue} disabled={disabled || permissionLocked || permissionOptions.length <= 1}

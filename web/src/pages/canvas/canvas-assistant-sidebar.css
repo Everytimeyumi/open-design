@@ -846,6 +846,9 @@
     font-size: 13px;
     font-weight: 600;
 }
+.canvas-assistant-approval .canvas-assistant-card-actions { justify-content: flex-end; }
+.canvas-assistant-approval .canvas-assistant-card-actions > :first-child { margin-right: auto; }
+.canvas-assistant-generation-models { color: var(--muted-foreground); }
 .canvas-assistant-approval-body {
     display: grid;
     gap: 6px;

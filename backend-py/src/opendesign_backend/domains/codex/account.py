@@ -91,6 +91,16 @@ async def _persisted():
         await verifier.close()
 
 
+def _failure_notice(error):
+    """仅识别官方错误类别，原始错误可能包含身份资料，不回传也不记录。"""
+    text = error.lower() if isinstance(error, str) else ""
+    if any(word in text for word in ("keyring", "keychain", "save credentials", "persist auth", "save auth")):
+        return "storage_failed"
+    if "token exchange" in text or "exchange code" in text:
+        return "exchange_failed"
+    return "failed"
+
+
 class AccountService:
     """每个后端只允许一个登录任务，设备码只返回到首次发起请求。"""
 
@@ -130,7 +140,7 @@ class AccountService:
                             if not await _persisted():
                                 self._notice = "unsaved"
                             return
-                    self._notice = "failed"
+                    self._notice = _failure_notice(event.get("error"))
                 finally:
                     cancel = challenge.cancel()
                     if cancel:
@@ -186,9 +196,6 @@ class AccountService:
                 except asyncio.CancelledError:
                     await self.close()
                     raise
-            if action == "status" and self._notice:
-                notice, self._notice = self._notice, None
-                return {"state": notice}
             # 在尝试获取锁前绑定轮次，旧取消请求不会影响随后发起的新登录。
             if action == "cancel":
                 _prepare_root()
@@ -204,6 +211,11 @@ class AccountService:
             try:
                 async with _exclusive() as server:
                     signed = await _connected(server)
+                    # 其他窗口可能已经连上，实际连接优先于历史失败。轮询不能消费提示。
+                    if signed or action != "status":
+                        self._notice = None
+                    elif self._notice:
+                        return {"state": self._notice}
                     if signed and action == "logout":
                         await server.request("account/logout", {})
                         signed = await _connected(server)

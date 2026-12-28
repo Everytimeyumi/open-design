@@ -5,7 +5,7 @@ import { App } from "antd";
 import { nanoid } from "nanoid";
 import { buildGenerationConfig } from "@/lib/canvas/canvas-project-generation";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
-import { modelCompatibilityError } from "@/lib/model-selection";
+import { defaultImageParamsForModel, modelCompatibilityError } from "@/lib/model-selection";
 
 import { promoteLegacyBatchTableSize } from "@/lib/canvas/canvas-batch-table";
 import { persistCanvasDocument } from "@/services/local-workspace-repository";
@@ -337,6 +337,29 @@ export function useCanvasGenerationOrchestration({
         [effectiveConfig, handleRetryNode, message, nodesRef, reconcileImageBatchRootNode, setNodes],
     );
 
+    // 助手独立文生图：新建节点并冻结请求所选渠道，不继承当前选区或其他节点的输入。
+    const generateAssistantImage = async (model: string, prompt: string) => {
+        if (readOnly || !projectLoaded || !selectableModelsByCapability(effectiveConfig, "image").includes(model)) {
+            throw new Error("图片模型不可用");
+        }
+        const center = getCanvasCenter();
+        const node: CanvasNodeData = {
+            id: nanoid(), type: CanvasNodeType.Image, title: "助手生图", width: 320, height: 320,
+            position: { x: center.x - 160, y: center.y - 160 },
+            metadata: { status: "idle", prompt, composerContent: prompt, model, count: 1,
+                ...defaultImageParamsForModel(effectiveConfig, model), generationResultPlacement: "replace-node" },
+        };
+        const next = [...nodesRef.current, node];
+        nodesRef.current = next;
+        setNodes(next);
+        pageUi.getState().setSelectedNodeIds(new Set([node.id]));
+        pageUi.getState().setSelectedConnectionId(null);
+        await handleGenerateNode(node.id, "image", prompt, {
+            confirmedModelKey: model,
+            confirmedInputs: { nodes: next, connections: connectionsRef.current, config: effectiveConfig, assets, skills: [] },
+        });
+    };
+
     const generateImageFromTextNode = useCallback(
         (node: CanvasNodeData) => {
             const created = createImageNodeFromTextSource({
@@ -494,6 +517,7 @@ export function useCanvasGenerationOrchestration({
         taskDetailLoading,
         taskDetailError,
         taskDetailLogs,
+        generateAssistantImage,
         handleGenerateNode,
         handleRetryNode,
         cancelCanvasTask,

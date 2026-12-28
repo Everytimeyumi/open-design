@@ -1,3 +1,5 @@
+import { ImageCreationProvider } from "@/components/creation-image-dialog";
+import { createModelChannel, useConfigStore, defaultConfig } from "@/stores/use-config-store";
 import { createRoot } from "react-dom/client";
 import { DesignTemplates } from "@/pages/assistants/design-templates";
 import { MemoryRouter } from "react-router";
@@ -10,6 +12,11 @@ import { hydrateModelConfig } from "@/services/model-config-repository";
 import "@/pages/canvas/canvas-assistant-sidebar.css";
 
 await hydrateModelConfig();
+const mixed = location.search === "?mixed";
+if (mixed) useConfigStore.getState().replaceConfig({ ...defaultConfig, imageModel: "scope::paint", assistantModel: "scope::chat",
+    channels: [createModelChannel({ id: "scope", name: "ModelScope", apiKey: "fake-test-only", models: ["chat", "paint"],
+        modelProfiles: [{ model: "chat", capability: "text", protocol: "chat-completion" },
+            { model: "paint", capability: "image", protocol: "modelscope-image" }] })] });
 function Harness() {
     const assistant = useCanvasAssistant({ canvasId: "approval-test" });
     Object.assign(window, {
@@ -20,10 +27,17 @@ function Harness() {
         },
     });
     return <App><div style={{ height: "100vh", display: "flex" }}>
-        <CanvasAssistantSidebar assistant={assistant} canvasTitle="审批弹窗测试" dockable readOnly={false} selectedNodeIds={location.search === "?design" ? ["poster"] : []} references={[]}
+        <ImageCreationProvider canvasId="approval-test" disabled={!mixed} manage={() => {}} insert={async () => true}
+            submit={async (model, prompt) => { await fetch("/mock-submit", { method: "POST", body: JSON.stringify({ model, prompt }) }); }}>
+        <CanvasAssistantSidebar onCodexInsert={mixed ? async () => true : undefined} assistant={assistant} canvasTitle="审批弹窗测试" dockable readOnly={false} selectedNodeIds={location.search === "?design" ? ["poster"] : []} references={[]}
             onLocateNodes={(ids) => { (window as any).__located = ids; }}
-            onRunProposal={(proposal) => { (window as any).__approvedProposal = proposal.proposalId; }}
+            onRunProposal={(proposal) => {
+                (window as any).__approvedProposal = proposal.proposalId;
+                ((window as any).__approvedProposals ??= []).push(proposal.proposalId);
+                assistant.markProposalHandled(proposal.proposalId);
+            }}
             onOpenModelSettings={() => {}} />
+        </ImageCreationProvider>
     </div></App>;
 }
 function Templates() {

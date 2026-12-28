@@ -191,14 +191,14 @@ export type TeamPlan = {
 export type DesignRun = {
     canStartSequence?: boolean;
     canStartBalanced?: boolean;
-    continueFrom?: { turnId: string; mode: "balanced" | "auto" } | null;
+    continueFrom?: { turnId: string; mode: "balanced" | "auto" | "creative" } | null;
     plannedOutputs?: string[] | null;
     manualPause?: boolean;
     requirements?: string;
     questions?: DirectionQuestion[];
     runId: string;
     revision: number;
-    decision?: { version: number; choice: string; directionId?: string | null } | null;
+    decision?: { automatic?: boolean; version: number; choice: string; directionId?: string | null } | null;
     pageDecision?: { version: number; choice: string } | null;
     limits?: [number, number] | null;
     pendingAttempt?: { stage: string; turnId: string; active: boolean } | null;
@@ -216,7 +216,7 @@ export type DesignRun = {
         issues?: { acceptedReason?: string; issueId: string; artifactId: string; version: number; location: string; evidence: string;
             severity: "blocker" | "suggestion"; owner: string; fix: string; recheck: string; requirement: string }[];
     } | null;
-    usage?: { baseVersion?: number; intent?: "consult"; stage: string; recovery?: "continue" | "repair"; version?: number; requests: number; toolSteps: number; durationMs: number | null; turnId: string;
+    usage?: { sequence?: "balanced" | "auto" | "creative"; baseVersion?: number; intent?: "consult"; stage: string; recovery?: "continue" | "repair"; version?: number; requests: number; toolSteps: number; durationMs: number | null; turnId: string;
         inputs?: { modelKey: string; mode: string; tools: string[]; stages: Record<string, number>; nodeIds: string[]; assetIds: string[];
             ruleRevision?: number | null; pins: { skillId: string; versionId: string; contentHash: string }[] };
         status?: "done" | "invalid" | "interrupted" | "budget" | "timeout" | "cancelled" | "paused" | "failed" }[];

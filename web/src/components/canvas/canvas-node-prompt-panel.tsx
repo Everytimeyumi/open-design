@@ -1,3 +1,4 @@
+import { useNodeImageTask } from "@/components/creation-image-dialog";
 import { Modal } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
@@ -274,12 +275,18 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
         setCaretRequest({ offset: inserted.cursor, key: Date.now() });
     };
 
+    const imageTask = useNodeImageTask();
     const submit = () => {
         const text = prompt.trim();
         if (!text || isRunning || currentModelCompatibilityError || livePreflightError) return false;
         if (referenceCheck.issues.length) {
             setReferenceAction({ type: "locate", token: referenceCheck.issues[0].token, key: Date.now() });
             return false;
+        }
+        if (preview.codexImage) {
+            if (!imageTask || imageTask.busy || imageTask.png) return false;
+            void imageTask.generate(preview.codexImage, text, node.id);
+            return true;
         }
         onGenerate(node.id, mode, text);
         return true;
@@ -485,6 +492,13 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
                     </div>
                 ) : null}
 
+                {imageTask?.nodeId && !expandedPromptOpen && (
+                    <div className="flex flex-col gap-1 text-xs">
+                        {imageTask.nodeId !== node.id && <span>其他节点的 Codex 生图</span>}
+                        {imageTask.result}
+                        <div className="flex justify-end gap-2">{imageTask.actions}</div>
+                    </div>
+                )}
                 {renderComposerControls(false)}
 
                 <Modal

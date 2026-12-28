@@ -1,3 +1,4 @@
+import { ImageCreationProvider } from "@/components/creation-image-dialog";
 import { App, Button } from "antd";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
@@ -547,7 +548,9 @@ function InfiniteCanvasPage() {
     if (!projectLoaded) return <CanvasRefreshShell />;
 
     return (
-        <>
+        <ImageCreationProvider key={projectId} canvasId={projectId} disabled={readOnly || !!versions.preview}
+            insert={files => uploads.handleUploadFiles(files, true)} submit={generation.generateAssistantImage}
+            manage={() => navigate("/settings?section=channels")}>
             {projectMenu.deletingCanvas ? (
                 <CanvasDeleteConfirmation
                     title="删除画布？"
@@ -759,6 +762,7 @@ function InfiniteCanvasPage() {
                 </CanvasOverlayLayerProvider>
                 {rightPanel === "assistant" && !focusMode && !versions.preview ? (
                     <CanvasAssistantSidebar
+                        onCodexInsert={files => uploads.handleUploadFiles(files, true)}
                         proposalFeedback={assistantProposalFeedback}
                         runningProposalIds={runningProposalIds}
                         assistant={assistant}
@@ -788,6 +792,6 @@ function InfiniteCanvasPage() {
                     onInstantiate={workflowInstances.add}
                 />
             </main>
-        </>
+        </ImageCreationProvider>
     );
 }

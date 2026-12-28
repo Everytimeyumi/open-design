@@ -126,3 +126,17 @@ describe("审批弹窗展示的是要生成什么，不含任何金额", () => {
         }
     });
 });
+
+import { groupTurnApprovals } from "@/pages/canvas/canvas-assistant-projection";
+
+test("同轮生成只确认一次，重复编号去重，脚本保持独立", () => {
+    const queue = buildAssistantApprovals({ canvasId: "a", sessionId: "s", turnId: "t",
+        proposals: [proposal("one"), proposal("one"), proposal("two", { nodeIds: ["node-2"] })],
+        scriptProposals: [script("other")] });
+    const grouped = groupTurnApprovals(queue);
+    expect(grouped.map(item => item.kind)).toEqual(["generation", "script"]);
+    expect(grouped[0].batch?.map(p => p.proposalId)).toEqual(["one", "two"]);
+    for (const patch of [{ turnId: "other" }, { canvasId: "other" }, { sessionId: "other" }]) {
+        expect(groupTurnApprovals([queue[0], { ...queue[2], ...patch }])).toHaveLength(2);
+    }
+});

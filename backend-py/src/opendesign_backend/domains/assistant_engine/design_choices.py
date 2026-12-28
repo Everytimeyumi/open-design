@@ -30,3 +30,17 @@ def apply_answers(decision, questions, answers):
     if len(choice) > 1000:
         raise ValueError("方向与选项合计超过 1000 字，请精简")
     decision.update(choice=choice, answers=accepted)
+
+
+def recommended_draft(key, draft, version):
+    """仅消费已验证草稿的推荐顺序。缺少必选推荐或组合过长时保留人工选择，不代签、不写项目记忆。"""
+    decision = {"version": version, "automatic": True, "choice": "沿用本次代表页面草稿"}
+    if key == "direction":
+        first, label = next(iter(draft["directions"].items()))
+        decision.update(directionId=first, choice=f"{first} · {label}")
+        questions = draft.get("questions", [])
+        try:
+            apply_answers(decision, questions, {q["id"]: q["recommended"] for q in questions if q["recommended"]})
+        except ValueError:
+            return None
+    return decision

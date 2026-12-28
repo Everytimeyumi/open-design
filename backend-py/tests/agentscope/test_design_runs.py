@@ -879,3 +879,22 @@ def test_parallel_read_only_preparation_rejects_stale_branch(tmp_path):
         runs.record(db, scope, run, first, run["stages"][first]["owner"], "旧输入")
     assert runs.latest(db, scope) == revised
     db.close()
+
+
+def test_creative_sequence_rejects_missing_stale_and_unrelated_receipts(tmp_path):
+    from opendesign_backend.domains.assistant_engine.design_choices import recommended_draft
+    db = open_db(tmp_path / "creative.db")
+    scope = ("u", "c", "s", "od_team_brand")
+    run = runs.start(db, scope, "brief")
+    assert not runs.can_continue(run, "creative", "")
+    run = runs.record(db, scope, run, "brief", "od_strategy", "草稿",
+                      usage=dict(turnId="brief", sequence="creative", status="done", requests=1, toolSteps=0))
+    assert runs.can_continue(run, "creative", "brief")
+    for patch in ({"revision": 0}, {"attempt": {}}, {"manualPause": True}, {"state": "done"},
+                  {"effectiveLimits": [1, 8]}, {"state": "needs_revision"}):
+        assert not runs.can_continue({**run, **patch}, "creative", "brief")
+    assert not runs.can_continue(run, "creative", "other")
+    assert not runs.can_continue(run, "auto", "brief")
+    assert not recommended_draft("direction", {"directions": {"B": "方案"}, "questions": [
+        dict(id="x", label="颜色", recommended=[], required=True, allowCustom=False, options=[])]}, 1)
+    db.close()

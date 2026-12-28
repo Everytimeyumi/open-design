@@ -367,9 +367,9 @@ export function appendAssistantDraft(draft: string, prompt: string) {
 }
 
 export const ASSISTANT_STARTER_PROMPTS = [
-    "给品牌海报提两个设计方向",
-    "精简选中的文本标题",
-    "梳理邀请成员的异常状态",
+    "为春日咖啡节生成一张海报",
+    "把故事拆成六个分镜",
+    "整理选中节点的布局",
     "检查方案与简报有哪些差异",
 ];
 

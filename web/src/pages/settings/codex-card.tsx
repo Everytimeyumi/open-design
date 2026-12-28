@@ -1,3 +1,6 @@
+import { invalidateInventory, refreshInventory } from "@/services/creation-inventory";
+export { isCodexHost } from "@/services/creation-inventory";
+import { CodexInventory } from "./codex-inventory";
 import { Button } from "antd";
 import { ExternalLink, Terminal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -7,21 +10,17 @@ import { ApiError, http } from "@/services/api/request";
 
 const deviceURL = "https://auth.openai.com/codex/device";
 
-/** 本机 Web 也可使用构建产物。实际权限仍由后端检查来源和 UI 会话。 */
-export function isCodexHost({ protocol, hostname }: Pick<Location, "protocol" | "hostname">) {
-    if (protocol === "opendesign:") return hostname === "app";
-    return protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
-}
-
 const labels = {
     checking: "正在检查本机 Codex…",
     disconnected: "在本机独立登录，桌面和浏览器共用连接。",
     pending: "等待本机确认登录。已在 OpenAI 完成授权？无需再次输入，系统会自动检查。",
     busy: "另一个窗口正在连接。若原窗口已关闭，可取消后重新登录。",
-    connected: "已连接。对话、画布操作和图片能力尚待验证。",
+    connected: "已连接。可在创作助手和画布选择模型，使用前检查套餐额度。",
     unsaved: "OpenAI 已确认授权，但本机未能读取登录凭据。请检查系统凭据库后重试。",
     expired: "设备码已过期，请重新登录。",
-    failed: "授权未完成，请重新登录。",
+    exchange_failed: "Codex 交换授权令牌失败，本机尚未连接。请检查网络和账号授权状态。",
+    storage_failed: "Codex 无法保存登录凭据。请检查系统钥匙串或凭据库的访问权限。",
+    failed: "Codex 未完成本机登录，尚未取得具体失败原因。",
     unavailable: "连接失败，请检查本机 Codex、凭据库和后端服务。",
     missing: "找不到本机 Codex，请安装官方客户端后重试。",
     unsafe: "无法确认账号隔离，已停止连接。请检查专用目录。",
@@ -56,9 +55,12 @@ export function CodexCard() {
             const result = await withAssistantUiSession((config) =>
                 http.post<LoginData>("/assistant/codex/" + action, {}, config), 30000);
             if (!Object.hasOwn(labels, result.state)) throw new Error("未知的 Codex 状态");
+            if (result.state !== "connected") invalidateInventory();
+            else if (state !== "connected") void refreshInventory();
             setState(result.state);
             setCode(previous => updateChallenge(previous, action, result));
         } catch (err) {
+            invalidateInventory();
             const reason = err instanceof ApiError ? err.reason : "";
             setState(reason === "codex_missing" ? "missing" : reason === "unsafe_home" ? "unsafe" : "unavailable");
             setCode("");
@@ -91,7 +93,7 @@ export function CodexCard() {
             <div className="min-w-0 flex-1 basis-56">
                 <h2 className="font-semibold">OpenAI Codex</h2>
                 <p role="status" className="mt-1 text-sm text-foreground/65">
-                    {pending && !code ? "请在原窗口查看设备码。若已关闭，请取消登录后获取新码。" : labels[state]}
+                    {pending && !code ? "请在原窗口查看设备码。已完成官方授权请等待本机确认。仅在未输入且原窗口已关闭时取消并重新取码。" : labels[state]}
                 </p>
                 {(pending || state === "busy") && <>
                     <div className="mt-3 flex flex-wrap items-center gap-4">
@@ -106,6 +108,7 @@ export function CodexCard() {
             {(pending || state === "busy") && <Button disabled={busy} onClick={() => void request("status")}>{pending ? "检查登录状态" : "重新检查"}</Button>}
             <Button type={action === "start" ? "primary" : "default"} disabled={state === "checking" || busy}
                 loading={busy} onClick={() => void request(action)}>{button[action]}</Button>
+            {state === "connected" && <CodexInventory />}
         </section>
     );
 }

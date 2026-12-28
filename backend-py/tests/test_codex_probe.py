@@ -158,3 +158,16 @@ async def test_notifications_and_deadline():
     assert await transport.response(reader, 1) == {"ok": True}
     with pytest.raises(TimeoutError):
         await transport.response(reader, 2, timeout=0.01)
+
+
+def test_inline_reference_binds_bytes_without_path():
+    from opendesign_backend.domains.codex.protocol import inline_reference
+    import hashlib
+
+    data = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2ioAAAAASUVORK5CYII=")
+    item, digest = inline_reference(data)
+    assert digest == hashlib.sha256(data).hexdigest()
+    assert item == {"type": "image", "url": "data:image/png;base64," + base64.b64encode(data).decode()}
+    for invalid in [b"", b"https://invalid.test", data[:23], b"/fake/path.png"]:
+        with pytest.raises(ProtocolError):
+            inline_reference(invalid)
