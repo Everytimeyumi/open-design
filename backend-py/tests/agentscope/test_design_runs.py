@@ -898,3 +898,11 @@ def test_creative_sequence_rejects_missing_stale_and_unrelated_receipts(tmp_path
     assert not recommended_draft("direction", {"directions": {"B": "方案"}, "questions": [
         dict(id="x", label="颜色", recommended=[], required=True, allowCustom=False, options=[])]}, 1)
     db.close()
+
+
+def test_normalize_draft_keeps_strings_and_rejects_ambiguous_data():
+    from opendesign_backend.domains.assistant_engine.design_recovery import normalize_draft
+    assert normalize_draft('以下是草稿：```json\n{"a":[1,],}\n```') == '{"a":[1]}'
+    assert normalize_draft('{"a":",}",}') == '{"a":",}"}'
+    for text in ('{"x":', '{"x":1} {"x":2}', '解释 {"x":1}', ' ' * 64000 + '{"a":1,}'):
+        assert normalize_draft(text) == text

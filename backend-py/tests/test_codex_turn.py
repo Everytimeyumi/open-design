@@ -159,3 +159,96 @@ async def test_stream_without_duplicate_completion():
     ]
     events = await invoke(server)
     assert [e.data["delta"] for e in events if e.kind == "text_delta"] == ["hel", "lo"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", [
+    {}, {"isolatedDynamicTools": True}, {"isolatedDynamicTools": None},
+    {"sandbox": {"type": "readOnly", "networkAccess": True}},
+    {"sandbox": {"type": "workspaceWrite", "networkAccess": False}},
+    {"approvalPolicy": "on-request"}, {"cwd": "/other"},
+    {"thread": {"id": "t", "ephemeral": True, "environments": [{}]}},
+])
+async def test_optional_image_thread_field(change):
+    from opendesign_backend.domains.codex.preview import image_preview
+
+    class CurrentSession(ImageSession):
+        async def request(self, method, args):
+            if method == "thread/start":
+                return {"thread": {"id": "t", "ephemeral": True, "environments": []},
+                        "sandbox": {"type": "readOnly", "networkAccess": False},
+                        "model": "demo", "approvalPolicy": "never", "cwd": "/tmp"} | change
+            return await super().request(method, args)
+
+    server = CurrentSession()
+    item = {"type": "imageGeneration", "id": "i", "status": "completed", "result": PNG}
+    server.events = [
+        ("item/completed", {"threadId": "t", "turnId": "r", "item": item}),
+        ("turn/completed", {"threadId": "t", "turn": {"id": "r", "status": "completed"}})]
+    if change:
+        with pytest.raises(ProtocolError, match="unsafe_thread"):
+            await image_preview(server, "/tmp", "demo", "", "relight", PNG)
+        assert "turn/start" not in server.calls
+    else:
+        assert await image_preview(server, "/tmp", "demo", "", "relight", PNG) == {
+            "png": PNG, "verified": False}
+        assert server.calls.count("turn/start") == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("reason", "expected"), [
+    ("usageLimitExceeded", "image_quota"),
+    ({"responseTooManyFailedAttempts": {}}, "image_connection"),
+    ("other", "image_turn_failed"),
+])
+async def test_image_failure_categories(reason, expected):
+    from opendesign_backend.domains.codex.preview import image_preview
+    server = ImageSession()
+    turn = {"id": "r", "status": "failed", "error": {"codexErrorInfo": reason}}
+    server.events = [("turn/completed", {"threadId": "t", "turn": turn})]
+    with pytest.raises(ProtocolError, match=expected):
+        await image_preview(server, "/tmp", "demo", "", "relight", PNG)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("count", [2, 4, 8, 16])
+@pytest.mark.parametrize("proof", ["exact", "missing", "reversed"])
+async def test_ordered_image_inputs(count, proof):
+    import base64
+    import hashlib
+    from opendesign_backend.domains.codex.preview import image_preview
+    images = [base64.b64decode(PNG) + bytes([i]) for i in range(count)]
+    sources = [base64.b64encode(img).decode() for img in images]
+
+    class MultiSession(ImageSession):
+        async def request(self, method, args):
+            if method == "turn/start":
+                assert [entry["url"].split(",")[1] for entry in args["input"][1:]] == sources
+            return await super().request(method, args)
+
+    server = MultiSession()
+    item = {"type": "imageGeneration", "id": "i", "status": "completed", "result": PNG}
+    if proof != "missing":
+        item["inputImages"] = [{"sha256": hashlib.sha256(img).hexdigest()} for img in
+                               (images if proof == "exact" else images[::-1])]
+    server.events = [
+        ("item/completed", {"threadId": "t", "turnId": "r", "item": item}),
+        ("turn/completed", {"threadId": "t", "turn": {"id": "r", "status": "completed"}})]
+    if proof == "reversed":
+        with pytest.raises(ProtocolError, match="invalid_image"):
+            await image_preview(server, "/tmp", "demo", "", "test", sources)
+    else:
+        assert await image_preview(server, "/tmp", "demo", "", "test", sources) == {
+            "png": PNG, "verified": proof == "exact"}
+    assert server.calls.count("turn/start") == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sources", [[], [PNG] * 17, [None], ["", PNG], ["a" * (8 << 20), PNG], "bad"])
+async def test_invalid_multi_sources_rejected_before_account(sources):
+    from opendesign_backend.domains.codex.preview import preview
+    body = dict(agentId="director", message="test", model="demo", effort="", confirmed=True, sources=sources)
+    with pytest.raises(ProtocolError, match="invalid_input"):
+        await preview(None, "u", "image", body)
+    with pytest.raises(ProtocolError, match="invalid_input"):
+        await preview(None, "u", "image", dict(body, sources=[PNG], source=PNG))

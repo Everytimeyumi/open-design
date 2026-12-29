@@ -604,6 +604,9 @@ export type CanvasNodeMetadata = {
         maskStorageKey?: string;
         editMode?: "provider-mask" | "local-composite";
     };
+    reverseImagePrompt?: boolean;
+    seriesResult?: { batch: string; actor: string; model: string; sample: boolean; references: string[]; verified: boolean };
+    imageEditTool?: "angle" | "lighting" | "texture" | "enhance" | "reference";
     portraitTexture?: PortraitTextureSettings;
     /** AI 审美批改节点只保存当前报告和输入指纹，不保存图片二进制。 */
     artCritique?: ArtCritiqueNodeState;

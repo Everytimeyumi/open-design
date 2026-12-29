@@ -654,6 +654,7 @@ export type AssistantConfirmRequest = {
 };
 
 export type StreamHandlers = {
+    onConnected?: () => void;
     onSession?: (sessionId: string) => void;
     onDelta?: (delta: string) => void;
     onText?: (text: string) => void;
@@ -798,42 +799,7 @@ export async function streamAgentChat(
     }
 }
 
-/**
- * 把用户对写操作的允许/拒绝回灌给停泊的回复（NDJSON 流，与对话同形）。
- *
- * 必须见到 turn_end 才算结算；decisions 必须覆盖全部待确认调用，否则后端会拒绝。
- */
-export async function streamAgentConfirm(
-    canvasId: string,
-    sessionId: string,
-    decisions: { id: string; confirmed: boolean }[],
-    handlers: StreamHandlers,
-    options: { agentId?: string; signal?: AbortSignal } = {},
-): Promise<void> {
-    const token = await ensureAgentUiSession();
-    options.signal?.throwIfAborted();
-    const response = await fetch(`${apiBaseURL}/assistant/confirm`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Opendesign-Ui-Session": token },
-        body: JSON.stringify({
-            canvasId,
-            sessionId,
-            decisions,
-            ...(options.agentId ? { agentId: options.agentId } : {}),
-        }),
-        signal: options.signal,
-    });
-    if (!response.ok || !response.body) {
-        const text = await response.text().catch(() => "");
-        let reason = `http_${response.status}`;
-        try { reason = JSON.parse(text)?.reason || reason; } catch { /* 非 JSON */ }
-        if (response.status === 403 && uiSession?.token === token) resetAgentUiSession();
-        throw new Error(agentAssistantFailureText(reason, "确认没有送达，请再试一次"));
-    }
-    const result = await readAgentTurnStream(response.body, handlers, options.signal);
-    if (!result.settled) throw new Error(AGENT_STREAM_INCOMPLETE_MESSAGE);
-    if (result.turnEnd?.error) throw new AgentTurnFailedError(result.turnEnd.errorReason);
-}
+export { streamAgentConfirm } from "./agent-assistant-question";
 
 /**
  * 逐行解析 NDJSON 回合流。

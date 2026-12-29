@@ -111,6 +111,12 @@ test("实时回合结束后自动弹出审批弹窗，确认走生成执行路�
         await page.getByRole("button", { name: "发送", exact: true }).click();
         for (let i = 0; i < 200 && !stream; i++) await new Promise(resolve => setTimeout(resolve, 10));
         expect(stream).not.toBeNull();
+        const stable = await page.locator(".canvas-assistant-panel").elementHandle();
+        for (const text of ["第一段", "第一段第二段"]) {
+            stream.enqueue(new TextEncoder().encode(JSON.stringify({ type: "text_snapshot", text }) + "\n"));
+            await page.getByText(text, { exact: true }).first().waitFor({ timeout: 3000 });
+            expect(await stable!.evaluate(el => el.isConnected && getComputedStyle(el).visibility === "visible")).toBe(true);
+        }
         const fresh = turn("fresh");
         turns.push(fresh);
         stream.enqueue(new TextEncoder().encode(JSON.stringify({ type: "turn_end", ...fresh, sessionId: "s1" }) + "\n"));
@@ -180,8 +186,9 @@ for (const remember of [false, true]) test(`默认通用助手，团队确认方
         await picker.getByText("openDesign", { exact: true }).waitFor();
         await picker.click();
         await page.getByText("品牌设计团队", { exact: true }).click();
-        await page.getByText("助手范围与交付示例").click();
-        await page.getByText("示例 · 交付标语和杯身规范").waitFor();
+        await picker.getByText("品牌设计团队", { exact: true }).waitFor();
+        expect(await page.getByText("助手范围与交付示例").count()).toBe(0);
+        expect(await page.getByText("示例 · 交付标语和杯身规范").count()).toBe(0);
         const members = page.getByRole("dialog", { name: "团队成员" });
         await page.getByRole("button", { name: "查看团队成员" }).click();
         await members.getByRole("button", { name: /创意总监/ }).click();
@@ -456,9 +463,10 @@ for (const [action, name] of [
                 const editor = page.getByRole("textbox", { name: "给助手的消息" });
                 await page.getByRole("button", { name: "指定团队成员" }).waitFor();
                 await editor.fill("保留草稿 @文案");
-                await page.getByText("团队成员", { exact: true }).last().waitFor();
-                await page.keyboard.press("ArrowDown");
-                await page.keyboard.press("Enter");
+                expect(await page.getByText("团队成员", { exact: true }).count()).toBe(0);
+                await page.keyboard.press("Escape");
+                await page.getByRole("button", { name: "指定团队成员" }).click();
+                await page.getByRole("button", { name: "文案 · 整理简报" }).click();
                 expect(await editor.evaluate(el => el instanceof HTMLTextAreaElement ? el.value : el.textContent)).toContain("保留草稿");
                 expect(chats).toBe(0);
             } else {
@@ -799,7 +807,7 @@ test("默认 openDesign 助手从套餐对话切到 ModelScope 生图，不切�
     } finally { await page.close(); }
 }, 30000);
 
-for (const scenario of ["creative", "manual", "stop", "stale"]) test("从简报到一次生成确认 · " + scenario, async () => {
+for (const scenario of ["creative", "manual", "stop", "stale", "quick", "quick-refs"]) test("从简报到一次生成确认 · " + scenario, async () => {
     const page = await browser.newPage({ viewport: { width: 420, height: 850 } });
     page.setDefaultTimeout(6500);
     const agentId = "od_team_brand";
@@ -813,17 +821,57 @@ for (const scenario of ["creative", "manual", "stop", "stale"]) test("从简报�
                 continueFrom: step <= 3 ? { turnId: scenario === "stale" ? "different" : "round" + step, mode: "creative" } : null,
                 stages: stages.map((s, i) => ({ ...s, ready: i === step, version: i < step ? 1 : undefined })),
             } } : { agents: [{ agentId, name: "品牌设计团队", kind: "team", enabled: true, builtin: true,
-                description: "设计", teamMemberIds: ["od_copy"], toolMode: "edit", toolIds: [], skillIds: [],
+                description: "设计", teamMemberIds: ["od_copy"], toolMode: "edit", toolIds: ["canvas.generation.propose"], skillIds: [],
                 designInfo: { example: "交付", plan: { version: "v1", stages, outputs: {} } } }] };
             return route.fulfill({ json: { code: 0, data } });
         });
-        await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
+        if (scenario === "quick-refs") {
+            turns[0].userText = "@[node:red] @[node:blue] 上次参考";
+            await page.route("**/assistant/codex/inventory", route => route.fulfill({ json: { code: 0, data: {
+                connected: true, models: [{ model: "demo", efforts: [], imageInput: true }],
+            } } }));
+        }
+        await page.goto(server.url.toString().replace("localhost", "127.0.0.1") + (scenario === "quick-refs" ? "?mixed#refs" : scenario === "quick" ? "?mixed" : ""));
         await page.getByText(/查看工作计划/).waitFor();
         if (scenario === "manual") {
             await page.getByText(/查看工作计划/).click();
             await page.getByRole("checkbox", { name: "按推荐方向自动推进" }).uncheck();
         }
         const input = page.getByRole("textbox", { name: "给助手的消息" });
+        if (scenario === "quick-refs") {
+            expect(await page.locator(".canvas-assistant-user img").count()).toBe(2);
+            await page.locator(".canvas-assistant-user button").first().click();
+            expect(await page.evaluate(() => (window as any).__located)).toEqual(["red"]);
+            await input.fill("@[node:red] @[node:blue] 帮我生成两只鹦鹉打架的图片");
+            await input.press("Enter");
+            await page.getByRole("combobox", { name: "生图模型" }).click();
+            await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "Codex Image" }).click();
+            await page.getByRole("button", { name: "目标画幅" }).click();
+            await page.getByRole("combobox", { name: "目标比例" }).click();
+            await page.getByText("16:9", { exact: true }).click();
+            await page.getByLabel("生图提示词").click();
+            const sent = page.waitForRequest("**/assistant/codex/image");
+            await page.getByRole("button", { name: "确认生成" }).click();
+            const body = (await sent).postDataJSON();
+            expect(body.message).toContain("16:9");
+            expect(body.message).toContain("参考图1 参考图2");
+            expect(body.sources.length).toBe(2);
+            expect(body.sources[0]).not.toEqual(body.sources[1]);
+            expect(chats).toBe(0);
+            return;
+        }
+        if (scenario === "quick") {
+            await input.fill("帮我生成两只鹦鹉打架的图片");
+            await input.press("Enter");
+            const settings = page.getByRole("dialog", { name: "生成设置" });
+            await settings.waitFor();
+            expect(await settings.getByLabel("生图提示词").inputValue()).toContain("两只鹦鹉");
+            await settings.getByRole("button", { name: /关\s*闭/ }).click();
+            await settings.waitFor({ state: "hidden" });
+            expect(chats).toBe(0);
+            expect(await input.innerText()).toContain("两只鹦鹉");
+            return;
+        }
         await input.fill("设计一张海报和两张插画");
         let sent = page.waitForRequest("**/assistant/chat");
         await input.press("Enter");
@@ -911,3 +959,19 @@ for (const overlap of [true, false]) test("取消整张生成卡不提交或再�
         expect(await page.getByRole("button", { name: "生成", exact: true }).count()).toBe(3);
     } finally { await page.close(); }
 }, 15000);
+
+test("中文输入和打开引用菜单保留原编辑器与焦点", async () => {
+    const page = await browser.newPage();
+    try {
+        await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
+        const input = page.getByRole("textbox", { name: "给助手的消息" });
+        await input.click();
+        const original = await input.elementHandle();
+        for (const part of ["帮我", "生成", "一张图片", " @"]) {
+            await page.keyboard.insertText(part);
+            await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+            expect(await original!.evaluate(el => el.isConnected && document.activeElement === el)).toBe(true);
+        }
+        expect(await input.innerText()).toContain("帮我生成一张图片");
+    } finally { await page.close(); }
+}, 30000);

@@ -29,6 +29,6 @@ export function ReworkButton({ run, stageKey, button, disabled, submit }: {
             <p>原稿保留，受影响版本将退出当前交付，未执行提案失效。不会自动修改画布。</p>
         </div>} onConfirm={() => submit(reason.trim(), version ? Number(version) : undefined)}
         onCancel={() => { setReason(""); setVersion(""); }}>
-        <Button aria-label={button} size="small" disabled={disabled}>{button}</Button>
+        <Button autoInsertSpace={false} aria-label={button} size="small" disabled={disabled}>{button}</Button>
     </Popconfirm>;
 }

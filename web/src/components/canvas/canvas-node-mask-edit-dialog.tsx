@@ -2,7 +2,13 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, ty
 import { Brush, Eraser, LoaderCircle, RotateCcw, Settings2, WandSparkles, X } from "lucide-react";
 
 import { ImageSettingsPanel } from "@/components/image-settings-panel";
-import { ModelPicker } from "@/components/model-picker";
+import { CreationModelSelect } from "@/components/creation-model-select";
+import { useNodeImageTask } from "@/components/creation-image-dialog";
+import { currentEditModel } from "@/services/creation-inventory";
+import { isCodexModel } from "@/lib/creation-models";
+import { nodeReferenceImage } from "@/lib/canvas/canvas-project-generation";
+import { maskEditPlan } from "@/services/codex-reference";
+import type { CanvasNodeData } from "@/types/canvas";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
 import { defaultImageParamsForModel, initialMaskEditConfig } from "@/lib/model-selection";
@@ -20,7 +26,8 @@ const defaultBrushSize = 100;
 const maskFillColor = "rgba(37, 99, 235, .38)";
 const maskBorderColor = "rgba(255, 255, 255, .72)";
 
-export function CanvasImageMaskEditor({ imageDimensions, scale, config, onCancel, onConfirm }: {
+export function CanvasImageMaskEditor({ node, imageDimensions, scale, config, onCancel, onConfirm }: {
+    node?: CanvasNodeData;
     imageDimensions: { width: number; height: number };
     scale: number;
     config: AiConfig;
@@ -36,6 +43,10 @@ export function CanvasImageMaskEditor({ imageDimensions, scale, config, onCancel
     const [error, setError] = useState("");
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [generationConfig, setGenerationConfig] = useState<AiConfig>(() => initialMaskEditConfig(config));
+    const task = useNodeImageTask();
+    const [selected, choose] = useState(() => currentEditModel("mask") || generationConfig.imageModel || generationConfig.model);
+    const codex = isCodexModel(selected);
+    const own = node && task?.nodeId === node.id;
     const [isSubmitting, setIsSubmitting] = useState(false);
     const theme = canvasThemes[useActiveTheme()];
 
@@ -78,8 +89,17 @@ export function CanvasImageMaskEditor({ imageDimensions, scale, config, onCancel
         if (isSubmitting) return;
         setIsSubmitting(true);
         try {
-            await onConfirm({ prompt: nextPrompt, maskDataUrl: buildEditMask(canvas), generationConfig: { model: generationConfig.model, imageModel: generationConfig.imageModel, size: generationConfig.size, quality: generationConfig.quality, count: generationConfig.count, transparentBackground: generationConfig.transparentBackground } });
-        } finally { setIsSubmitting(false); }
+            if (codex) {
+                const ref = node && nodeReferenceImage(node);
+                if (!task || !node || !ref) return setError("无法读取原图或当前画布只读。");
+                if (task.busy || task.png || task.reply) return setError("请先处理已有的 Codex 任务。");
+                const plan = maskEditPlan(canvas);
+                setSettingsOpen(false);
+                await task.generate(selected, plan.instruction + nextPrompt, node.id, ref, plan.compose);
+                return;
+            }
+            await onConfirm({ prompt: nextPrompt, maskDataUrl: buildEditMask(canvas), generationConfig: { model: selected, imageModel: selected, size: generationConfig.size, quality: generationConfig.quality, count: generationConfig.count, transparentBackground: generationConfig.transparentBackground } });
+        } catch { setError("局部重绘准备失败，请检查原图与蒙版。"); } finally { setIsSubmitting(false); }
     };
     const inverseScale = 1 / Math.max(scale, 0.01);
     const screenTransform = `translateX(-50%) scale(var(--canvas-live-inverse-scale, ${inverseScale}))`;
@@ -99,17 +119,27 @@ export function CanvasImageMaskEditor({ imageDimensions, scale, config, onCancel
         </div>
 
         <div data-canvas-live-scale data-canvas-no-zoom="true" className="absolute left-1/2 top-[calc(100%+14px)] flex w-[min(520px,90vw)] items-center gap-1.5 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl" style={{ ...barStyle, transform: screenTransform, transformOrigin: "center top" }}>
+            <div className="absolute left-0 top-full mt-2 w-full rounded-xl border p-2 text-xs" style={barStyle}>
+                <CreationModelSelect tool="mask" compact kind="image" value={selected} disabled={isSubmitting}
+                    requirements={{ capability: "image", input: { imageCount: 1, textCount: 1, audioCount: 0, videoCount: 0, characterCount: 0 } }}
+                    onChange={model => {
+                        choose(model);
+                        if (isCodexModel(model)) setSettingsOpen(false);
+                        else setGenerationConfig(current => ({ ...current, model, imageModel: model, ...defaultImageParamsForModel(current, model) }));
+                    }} />
+                {codex ? "实验 · 发送原图和区域描述，按蒙版本地合成 · 使用套餐" : "API · 可能产生费用"}
+                {own && task && <div>{task.result}{task.actions}</div>}
+            </div>
             <div className="relative min-w-0 flex-1">
                 <input aria-label="局部重绘要求" type="text" value={prompt} placeholder="描述选中区域需要如何修改…" onChange={(event) => { setPrompt(event.target.value); setError(""); }} onKeyDown={(event) => { event.stopPropagation(); if (event.key === "Enter") void submit(); }} className="block h-9 w-full rounded-xl border px-3 text-sm outline-none placeholder:opacity-50" style={{ background: theme.toolbar.itemHover, borderColor: theme.node.stroke, color: theme.node.text }} />
-                {error ? <div className="absolute left-1 top-[calc(100%+8px)] whitespace-nowrap rounded-lg border px-2 py-1 text-xs font-medium shadow-lg" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.accent.danger }}>{error}</div> : null}
+                {error ? <div className="absolute left-1 bottom-[calc(100%+8px)] whitespace-nowrap rounded-lg border px-2 py-1 text-xs font-medium shadow-lg" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.accent.danger }}>{error}</div> : null}
             </div>
-            <div className="relative">
+            {!codex && <div className="relative">
                 <button type="button" aria-label="局部重绘设置" title="局部重绘设置" onClick={() => setSettingsOpen((value) => !value)} className="grid size-9 place-items-center rounded-xl transition hover:opacity-85" style={{ background: settingsOpen ? theme.toolbar.activeBg : "transparent", color: settingsOpen ? theme.toolbar.activeText : theme.toolbar.item }}><Settings2 className="size-4" /></button>
                 {settingsOpen ? <div className="absolute bottom-11 right-0 w-80 space-y-3 rounded-2xl border p-3 shadow-2xl" style={{ background: theme.spatial.elevated, borderColor: theme.toolbar.border, color: theme.node.text }} onPointerDown={(event) => event.stopPropagation()}>
-                    <ModelPicker config={generationConfig} value={generationConfig.imageModel || generationConfig.model} capability="image" fullWidth onChange={(model) => setGenerationConfig((current) => ({ ...current, model, imageModel: model, ...defaultImageParamsForModel(current, model) }))} />
                     <ImageSettingsPanel config={generationConfig} showTitle={false} showCount={false} className="space-y-3" theme={theme} onConfigChange={(key, value) => setGenerationConfig((current) => ({ ...current, [key]: value }))} />
                 </div> : null}
-            </div>
+            </div>}
             <button type="button" aria-label={isSubmitting ? "正在修改" : "AI 修改"} title={isSubmitting ? "正在修改" : "AI 修改"} disabled={isSubmitting} onClick={() => void submit()} className="grid size-9 place-items-center rounded-xl transition hover:opacity-90 disabled:cursor-wait disabled:opacity-60" style={{ background: theme.accent.primary, color: theme.accent.onPrimary }}>{isSubmitting ? <LoaderCircle className="size-4 animate-spin" /> : <WandSparkles className="size-4" />}</button>
         </div>
     </div>;

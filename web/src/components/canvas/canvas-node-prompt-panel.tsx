@@ -1,3 +1,4 @@
+import { useSeries } from "@/components/series-entry";
 import { useNodeImageTask } from "@/components/creation-image-dialog";
 import { Modal } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
@@ -12,6 +13,9 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import { declaredOrOmniVideoCapability, hasDeclaredModelCapability, isOpenDesignModelRoute, resolveVideoOperation } from "@/lib/model-selection";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { CanvasPromptFontControl } from "./canvas-prompt-font-control";
+import { buildNodeGenerationContext } from "./canvas-node-generation";
+import { buildPortraitTexturePrompt } from "@/lib/canvas/canvas-portrait-texture";
+import { message as imageMessage } from "antd";
 import { DEFAULT_PROMPT_FONT_SIZE, useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { isNodeRegenerateBlocked } from "@/lib/task-outcome";
 import { isH3MaxFamilyModel, isH3Model, isH3Style } from "@/lib/h3-video";
@@ -28,6 +32,7 @@ import { useResolvedCanvasResourceReferences } from "./use-resolved-canvas-resou
 import { useCanvasReferenceCheck } from "./canvas-reference-feedback";
 import type { CanvasReferenceAction } from "@/lib/canvas/canvas-reference-issues";
 import { VideoReferenceModeSwitch } from "./canvas-node-reference-shelf";
+import { defaultTarget, ImageTargetPicker, targetPrompt } from "../image-target";
 import { CanvasNodePromptFooterControls, useCanvasNodeGenerationPreview } from "./canvas-node-prompt-panel-controls";
 import {
     CanvasNodePromptAudioStrip,
@@ -98,6 +103,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
     const hasTextContent = node.type === CanvasNodeType.Text && Boolean(node.metadata?.content?.trim());
     const hasImageContent = node.type === CanvasNodeType.Image && Boolean(node.metadata?.content);
     const savedPrompt = node.metadata?.composerContent ?? node.metadata?.prompt ?? "";
+    const [target, setTarget] = useState(defaultTarget);
     const [prompt, setPrompt] = useState(savedPrompt);
     const [presetOpen, setPresetOpen] = useState(false);
     const [expandedPresetOpen, setExpandedPresetOpen] = useState(false);
@@ -276,6 +282,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
     };
 
     const imageTask = useNodeImageTask();
+    const series = useSeries();
     const submit = () => {
         const text = prompt.trim();
         if (!text || isRunning || currentModelCompatibilityError || livePreflightError) return false;
@@ -284,8 +291,19 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
             return false;
         }
         if (preview.codexImage) {
-            if (!imageTask || imageTask.busy || imageTask.png) return false;
-            void imageTask.generate(preview.codexImage, text, node.id);
+            if (!imageTask || imageTask.busy || imageTask.png || imageTask.reply) return false;
+            try {
+                const graph = referenceNodes.some(n => n.id === node.id) ? referenceNodes : [node, ...referenceNodes];
+                const context = buildNodeGenerationContext(node.id, graph, referenceConnections, text, assets);
+                if (context.referenceImages.length !== requirements.input?.imageCount || (mode === "text" && context.referenceImages.length !== 1))
+                    throw new Error("参考图发生变化，请检查连线。");
+                const instruction = node.metadata?.portraitTexture
+                    ? buildPortraitTexturePrompt(context.prompt, node.metadata.portraitTexture) : context.prompt;
+                void imageTask.generate(preview.codexImage, mode === "image" ? targetPrompt(instruction, target) : instruction, node.id, context.referenceImages.length > 1 ? context.referenceImages : context.referenceImages[0], undefined, mode === "text" && !!node.metadata?.reverseImagePrompt);
+            } catch (error) {
+                void imageMessage.error(error instanceof Error ? error.message : "请检查图片引用。");
+                return false;
+            }
             return true;
         }
         onGenerate(node.id, mode, text);
@@ -336,7 +354,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
     );
 
     const renderComposerControls = (expanded: boolean) => (
-        <CanvasNodePromptFooterControls
+        <CanvasNodePromptFooterControls targetPicker={<ImageTargetPicker value={target} change={setTarget} />}
             expanded={expanded}
             simpleMode={simpleMode}
             mode={mode}
@@ -492,10 +510,19 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
                     </div>
                 ) : null}
 
+                {node.metadata?.imageEditTool === "enhance" && <p className="text-xs opacity-75">AI 高清重绘可能改变细节，固定倍数放大请用专业超分。</p>}
+                {series && mode === "image" && (requirements.input?.imageCount || 0) > 1 && !node.metadata?.content &&
+                    <button type="button" className="cursor-pointer text-xs underline" disabled={series.busy}
+                        onClick={() => series.open([node.id])}>筛选参考图 · 核对发送顺序</button>}
                 {imageTask?.nodeId && !expandedPromptOpen && (
                     <div className="flex flex-col gap-1 text-xs">
                         {imageTask.nodeId !== node.id && <span>其他节点的 Codex 生图</span>}
                         {imageTask.result}
+                        {imageTask.reply && imageTask.nodeId === node.id && node.metadata?.reverseImagePrompt && !node.metadata.content &&
+                            <button type="button" onClick={() => {
+                                onConfigChange(node.id, { content: imageTask.reply, status: "success" });
+                                imageTask.close();
+                            }}>写入空白反推节点</button>}
                         <div className="flex justify-end gap-2">{imageTask.actions}</div>
                     </div>
                 )}

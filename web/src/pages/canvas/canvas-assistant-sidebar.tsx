@@ -1,3 +1,7 @@
+import { designStageView } from "./design-stage-view";
+import { useAssistantResume } from "./use-assistant-resume";
+import { AssistantActivity } from "./canvas-assistant-activity";
+import { useSeries } from "@/components/series-entry";
 import { createClientId } from "@/lib/client-id";
 import { App, Button, Dropdown, Tooltip } from "antd";
 import { History, MessageSquarePlus, Trash2, X, ArrowUpRight } from "lucide-react";
@@ -7,7 +11,7 @@ import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { assetLibraryQueryKey, assetPickerQueryKey } from "@/components/assets/asset-view-session";
 import { usePersonalAssetLibrary } from "@/hooks/use-personal-asset-library";
 import { appQueryClient } from "@/lib/query-client";
-import { referencedAssetIdsInPrompt, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
+import { buildAssetMentionReferences, canvasResourceMentionToken, referencedAssetIdsInPrompt, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { AssistantAttachment, AssistantGenerationProposal, AssistantScriptProposal, AssistantSkillSelection, AssistantPlan } from "@/services/api/agent-assistant";
 import type { CanvasNodeData } from "@/types/canvas";
 import { listAddedSkills, type Skill } from "@/services/api/skills";
@@ -18,7 +22,9 @@ import { attachmentFromCanvasReference, attachmentRangeError, readAssistantInput
 import { useDesignSequence } from "./use-design-sequence";
 import { DesignPlan, type PlanSelection } from "./design-plan";
 import { DesignResults, type TeamView } from "./design-results";
-import { memberStages, MemberPicker, TargetChoice, targetAvailable, type MemberTarget } from "./design-target";
+import { quickImage } from "./quick-image";
+import { AssistantReferences } from "./assistant-reference";
+import { MemberPicker, TargetChoice, targetAvailable, type MemberTarget } from "./design-target";
 import { DesignMembers } from "./design-members";
 import { DesignStages, useDesignRun } from "./design-stages";
 import { CanvasAssistantAttachments } from "./canvas-assistant-attachments";
@@ -81,6 +87,7 @@ export function CanvasAssistantPlan({ plan }: { plan: AssistantPlan | null | und
 }
 
 export function CanvasAssistantSidebar(props: Props) {
+    const series = useSeries();
     const { assistant, dockable, readOnly, selectedNodeIds, references, onLocateNodes, onRunProposal, onOpenModelSettings } = props;
     const { message } = App.useApp();
     const [draft, setDraft] = useState("");
@@ -119,6 +126,8 @@ export function CanvasAssistantSidebar(props: Props) {
     const designTeam = assistant.agentId.startsWith("od_team_") && assistant.selectedAgent?.kind === "team" ? assistant.selectedAgent : null;
     const [target, setTarget] = useState<MemberTarget>();
     const designRun = teamQuery.data?.run;
+    const stageView = designRun && designStageView(designRun);
+    const timeoutTurn = stageView?.last?.status === "timeout" && stageView.next?.key === stageView.last.stage ? stageView.last.turnId : undefined;
     const [planSelection, setPlanSelection] = useState<PlanSelection>();
     const preview = designTeam && !designRun && !assistant.streaming && !teamQuery.isError && !teamQuery.isFetching
         ? designTeam.designInfo?.plan : undefined;
@@ -154,8 +163,12 @@ export function CanvasAssistantSidebar(props: Props) {
     const mediaReferences = references.filter(item => ["image", "video", "audio"].includes(item.kind));
     // 用户消息里的 @ 引用记号要显示成节点/素材的名字：节点与当前引用从 props 取，素材库与输入框共用同一份查询缓存。
     const assets = usePersonalAssetLibrary();
+    const resources = useMemo(() => [...references, ...buildAssetMentionReferences(assets)], [references, assets]);
+    const referenceContext = useMemo(() => ({ items: new Map(resources.map(r => [canvasResourceMentionToken(r), r])), locate: onLocateNodes }), [resources, onLocateNodes]);
+    const seriesTask = !!series && (series.label !== "系列创作" || /系列|分镜|多张|组图/.test(assistant.pendingUserText || assistant.turns.at(-1)?.userText || ""));
     const mentionLabels = useMemo(() => buildAssistantMentionLabels(references, props.nodes ?? [], assets), [references, props.nodes, assets]);
-    const questionPending = Boolean(assistant.pendingQuestion?.questions.length);
+    const resume = useAssistantResume(assistant, !!series);
+    const questionPending = resume.blocked || Boolean(assistant.pendingQuestion?.questions.length);
     const confirmPending = Boolean(assistant.pendingConfirm?.toolCalls.length);
     // 计划模式回合结束后在输入区弹确认：用户同意才进入执行，也可以让助手调整或暂不执行。
     const [dismissedPlanTurn, setDismissedPlanTurn] = useState<string | null>(null);
@@ -254,19 +267,24 @@ export function CanvasAssistantSidebar(props: Props) {
 
     const [slowStreamingHint, setSlowStreamingHint] = useState(false);
     useEffect(() => {
-        if (!assistant.streaming || Boolean(assistant.streamed)) {
+        if (!assistant.streaming || assistant.streamed || assistant.lifecycleNotice || assistant.reasoning.length) {
             setSlowStreamingHint(false);
             return;
         }
         setSlowStreamingHint(false);
         const timer = setTimeout(() => setSlowStreamingHint(true), 12_000);
         return () => clearTimeout(timer);
-    }, [assistant.streaming, assistant.streamed]);
+    }, [assistant.streaming, assistant.streamed, assistant.lifecycleNotice, assistant.reasoning.length]);
 
     const turnCount = assistant.turns.length;
     useLayoutEffect(() => {
         const node = logRef.current;
-        if (node && followLatestRef.current) node.scrollTop = node.scrollHeight;
+        if (!node || !followLatestRef.current) return;
+        const frame = requestAnimationFrame(() => {
+            if (followLatestRef.current && node.scrollHeight - node.scrollTop > node.clientHeight + 1)
+                node.scrollTop = node.scrollHeight;
+        });
+        return () => cancelAnimationFrame(frame);
     }, [turnCount, assistant.streamed, assistant.reasoning, assistant.pendingUserText, assistant.lifecycleNotice, props.proposalFeedback]);
 
     const single = !!props.onCodexInsert && assistant.selectedAgent?.kind !== "team" && !(assistant.selectedAgent?.designInfo && assistant.selectedAgent.modelKey);
@@ -372,6 +390,16 @@ export function CanvasAssistantSidebar(props: Props) {
         const text = draft;
         const { planMode, message } = parsePlanCommand(text);
         if ((!message && !attachments.length) || readOnly || !draftLoaded || loadedDraftIdentity !== draftIdentity || uploads.length || attachments.some(item => attachmentRangeError(item)) || assistant.awaitingReceipt || assistant.sessionBusy || assistant.supplementBusy || questionPending || confirmPending || (assistant.streaming && !assistant.canSupplement)) return;
+        // 只处理新任务。明确指定阶段、交付范围或手动推进时沿用原团队流程。
+        if (preview && sequence.automatic && !target && !selectedPlan && !planMode && !attachments.length && !selectedSkills.length &&
+            assistant.permissionMode !== "read-only" && designTeam?.toolMode === "edit" && designTeam.toolIds.includes("canvas.generation.propose") && openImage && !visibleApproval) {
+            const request = quickImage(message, resources, attachedIds);
+            if (request) {
+                setInputError("");
+                openImage({ ...request, submitted: () => setDraft(current => current === text ? "" : current) });
+                return;
+            }
+        }
         if (choice.codex && (attachments.length || selectedSkills.length || referencedAssetIdsInPrompt(text).length || text.length > 8000 || attachedIds.length > 100)) {
             setInputError("Codex 对话支持 8000 字以内的文字和最多 100 个选区类型。请移除附件、素材引用和技能，或选择其他渠道的模型。");
             return;
@@ -396,7 +424,7 @@ export function CanvasAssistantSidebar(props: Props) {
         const dispatch = designAction?.kind === "start" && sequence.automatic ? sequence.startBrief : assistant.send;
         void dispatch(target ? "@" + target.owner + " " + message : message, assistant.streaming ? [] : attachedIds,
             assetReferences, { attachments, skills: selectedSkills, planMode, designAction, ...(choice.selected ? { selectedModel: choice.selected } : {}) });
-    }, [assistant, choice, sequence, target, targetBlocked, designRun, invalidPlan, preview, selectedPlan, designTeam, teamQuery.isFetching, attachedIds, attachments, confirmPending, draft, draftIdentity, draftLoaded, loadedDraftIdentity, questionPending, readOnly, selectedSkills, uploads.length]);
+    }, [assistant, choice, sequence, openImage, visibleApproval, resources, target, targetBlocked, designRun, invalidPlan, preview, selectedPlan, designTeam, teamQuery.isFetching, attachedIds, attachments, confirmPending, draft, draftIdentity, draftLoaded, loadedDraftIdentity, questionPending, readOnly, selectedSkills, uploads.length]);
 
     const startResize = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
         event.preventDefault();
@@ -451,7 +479,7 @@ export function CanvasAssistantSidebar(props: Props) {
     const liveAgentKind = liveAgent?.kind || "director";
 
     const content = (
-        <div className="canvas-assistant-panel" data-canvas-no-zoom>
+        <AssistantReferences.Provider value={referenceContext}><div className="canvas-assistant-panel" data-canvas-no-zoom>
             <header className="canvas-assistant-header">
                 <div className="canvas-assistant-heading">
                     {designTeam && <DesignMembers key={JSON.stringify([assistant.canvasId, assistant.sessionId, designTeam.agentId])}
@@ -473,6 +501,8 @@ export function CanvasAssistantSidebar(props: Props) {
                         onReload={() => void assistant.reloadAgents()}
                     />
                 </div>
+                {designRun && !assistant.streaming && <MemberPicker run={designRun} select={selectMember} />}
+                {series && !readOnly && !seriesTask && <Button type="text" size="small" title="系列创作" aria-label="系列创作" onClick={() => series.open()}>⋯</Button>}
                 <Link to="/skills" className="canvas-assistant-meta" aria-label="打开技能市场和我的投稿">技能</Link>
                 <Tooltip title="新对话">
                     <Button type="text" size="small" aria-label="新对话" disabled={assistant.streaming || assistant.sessionBusy} icon={<MessageSquarePlus className="size-4" />} onClick={() => void assistant.startNewSession()} />
@@ -489,18 +519,6 @@ export function CanvasAssistantSidebar(props: Props) {
                 <DesignStages sequence={sequence} query={teamQuery} onTurn={locateTurn} actionHost={teamActions} selection={{ nodes: attachedIds, attachments, skills: selectedSkills }}
                     onLocate={onLocateNodes} key={JSON.stringify([assistant.canvasId, assistant.agentId, assistant.sessionId])} assistant={assistant}
                     disabled={composerDisabled || assistant.awaitingReceipt || questionPending || confirmPending || !!uploads.length || attachments.some((a) => !!attachmentRangeError(a))} />
-            )}
-
-            {assistant.selectedAgent?.designInfo && (
-                <details className="max-h-44 shrink-0 overflow-auto break-words px-3 py-1 text-xs">
-                    <summary className="cursor-pointer">助手范围与交付示例</summary>
-                    <p>{assistant.selectedAgent.description}</p>
-                    <p>{assistant.selectedAgent.designInfo.boundary}</p>
-                    <p>示例 · {assistant.selectedAgent.designInfo.example}</p>
-                    <p>工具上限 · {assistant.selectedAgent.toolIds.join("、") || "仅咨询"}</p>
-                    <p>本轮已选 {attachedIds.length} 个节点、{attachments.length} 个附件。计划模式不写入。</p>
-                    {assistant.selectedAgent.designInfo.firstModel && <p>团队首阶段模型 · {assistant.selectedAgent.designInfo.firstModel}</p>}
-                </details>
             )}
 
             {sidePanelEntries.length > 0 ? (
@@ -565,6 +583,7 @@ export function CanvasAssistantSidebar(props: Props) {
                 {assistant.turns.map((turn) => (
                     <CanvasAssistantTurnView
                         key={turn.turnId}
+                        stageTimeout={!!timeoutTurn && turn.turnId === timeoutTurn && turn.errorReason === "turn_timeout"}
                         stageRecord={stageRecords.has(turn.turnId)}
                         automaticStep={turn.turnId !== designRun?.runId && designRun?.usage?.some(u => u.turnId === turn.turnId && u.sequence === "creative")}
                         turn={turn}
@@ -622,14 +641,8 @@ export function CanvasAssistantSidebar(props: Props) {
                         </div>)}
                         {assistant.streaming ? (
                             <>
-                                <div className="canvas-assistant-working" role="status" aria-live="polite">
-                                    <span className="canvas-assistant-working-dots" aria-hidden="true">
-                                        <span />
-                                        <span />
-                                        <span />
-                                    </span>
-                                    <span className="canvas-assistant-working-text">{assistant.lifecycleNotice || "助手正在处理…"}</span>
-                                </div>
+                                <AssistantActivity series={seriesTask} label={assistant.lifecycleNotice ||
+                                    (assistant.streamed ? "正在撰写回复…" : assistant.reasoning.at(-1)?.status === "streaming" ? "正在思考…" : "助手正在处理…")} />
                                 {slowStreamingHint ? <p className="canvas-assistant-meta" role="status">思考耗时较长，若开启了系统代理或 VPN 请检查网络连通性，也可点击下方停止后重试。</p> : null}
                             </>
                         ) : null}
@@ -653,14 +666,19 @@ export function CanvasAssistantSidebar(props: Props) {
                 ) : null}
             </div>
 
+            {series && seriesTask && !readOnly && <div className="flex items-center justify-between gap-2 px-4 py-2 text-xs">
+                <span className="canvas-assistant-meta">角色 · 场景 · 样片</span>
+                <Button size="small" onClick={() => series.open()}>{series.label}</Button>
+            </div>}
             {assistant.agentId.startsWith("od_team_") && <div className="canvas-team-host" ref={setTeamActions} />}
 
+            {resume.panel}
             {/* AskUser 问询卡片：模型停泊等回答时就在这里，回答或取消后才会续跑。 */}
             <CanvasAssistantQuestionCard
                 canvasId={assistant.canvasId}
                 sessionId={assistant.sessionId}
                 agentId={assistant.agentId}
-                onSettled={(end) => void assistant.applyStreamSettlement(end)}
+                resume={resume.submit} submitting={resume.blocked}
                 pending={assistant.pendingQuestion}
             />
 
@@ -678,6 +696,7 @@ export function CanvasAssistantSidebar(props: Props) {
                 permissionMode={assistant.permissionMode}
                 permissionCeiling={agentPermissionCeiling(assistant.selectedAgent?.toolMode)}
                 teamAgent={assistant.selectedAgent?.kind === "team"}
+                team={assistant.selectedAgent?.kind === "team"}
                 fixedModel={assistant.selectedAgent?.designInfo ? assistant.selectedAgent.modelKey : undefined}
                 permissionLocked={assistant.permissionLocked}
                 onPermissionChange={choice.codex ? undefined : assistant.setPermissionMode}
@@ -692,10 +711,6 @@ export function CanvasAssistantSidebar(props: Props) {
                 canSupplement={!choice.codex && assistant.canSupplement}
                 supplementBusy={assistant.supplementBusy}
                 hasAttachments={inputReady && attachments.length > 0}
-                memberMentions={assistant.streaming ? undefined : memberStages(designRun).map(stage => ({
-                    key: stage.key, label: stage.owner + " · " + stage.task, select: () => selectMember(stage.key),
-                }))}
-                memberPicker={designRun && !assistant.streaming && <MemberPicker run={designRun} select={selectMember} />}
                 inputBusy={(sequence.running && !assistant.streaming) || targetBlocked || invalidPlan || (!!designTeam && !designRun && teamQuery.isFetching) || !draftLoaded || loadedDraftIdentity !== draftIdentity || assistant.awaitingReceipt || questionPending || confirmPending || uploads.length > 0 || attachments.some(item => Boolean(attachmentRangeError(item)))}
                 onFiles={addFiles}
                 onOpenReferences={() => { setReferencePickerOpen(value => !value); setSkillsOpen(false); }}
@@ -717,7 +732,7 @@ export function CanvasAssistantSidebar(props: Props) {
                     </div>}
                     {target && <TargetChoice target={target} run={designRun} scope={teamScope} change={setTarget} />}
                     {target && parsePlanCommand(draft).planMode && <p role="alert">计划模式请先移除指定成员。</p>}
-                    {visibleApproval ? (
+                    {visibleApproval && approvalSubmitting ? <p role="status" className="canvas-assistant-meta">{approvalRunning ? "已受理，正在执行…" : "正在提交…"}</p> : visibleApproval ? (
                         <CanvasAssistantApprovalDialog
                             key={visibleApproval.key}
                             approval={visibleApproval}
@@ -735,7 +750,7 @@ export function CanvasAssistantSidebar(props: Props) {
                         sessionId={assistant.sessionId}
                         agentId={assistant.agentId}
                         pending={assistant.pendingConfirm}
-                        onSettled={(end) => void assistant.applyStreamSettlement(end)}
+                        resume={resume.submit} submitting={resume.blocked}
                     />
                     {planPromptVisible && assistant.plan ? (
                         <CanvasAssistantPlanConfirm
@@ -746,7 +761,7 @@ export function CanvasAssistantSidebar(props: Props) {
                             onStart={startPlan}
                         />
                     ) : null}
-                    {questionPending ? <p className="canvas-assistant-meta" role="status">助手正在等你回答上面的问题，回答或取消后才能继续发消息。</p> : null}
+                    {questionPending && !resume.panel ? <p className="canvas-assistant-meta" role="status">助手正在等你回答上面的问题，回答或取消后才能继续发消息。</p> : null}
                     <CanvasAssistantAttachments attachments={inputReady ? attachments : []} onChange={(index, value) => setAttachments(items => items.map((item, i) => i === index ? value : item))} onRemove={index => setAttachments(items => items.filter((_, i) => i !== index))} />
                     {(inputReady ? uploads : []).map(item => <div key={item.id} className="canvas-assistant-notice" role="status"><span>{item.file.name} · {item.busy ? "正在保存素材…" : item.error}</span>
                         {!item.busy ? <><Button size="small" onClick={() => void upload(item.id, item.file)}>重试上传</Button><Button size="small" onClick={() => setUploads(items => items.filter(value => value.id !== item.id))}>移除</Button></> : null}</div>)}
@@ -771,7 +786,7 @@ export function CanvasAssistantSidebar(props: Props) {
             }} />
                 </>
             )}
-        </div>
+        </div></AssistantReferences.Provider>
     );
 
     if (!dockable) {

@@ -5,14 +5,6 @@
     flex: 0 0 auto;
     min-height: 0;
     border-left: 1px solid var(--border);
-    animation: canvas-assistant-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-@keyframes canvas-assistant-enter {
-    from { opacity: 0; transform: translateX(16px); }
-    to { opacity: 1; transform: translateX(0); }
-}
-@media (prefers-reduced-motion: reduce) {
-    .canvas-assistant-sidebar { animation: none; }
 }
 .canvas-assistant-resize {
     position: absolute;
@@ -104,49 +96,12 @@
 .canvas-assistant-supplement > .canvas-assistant-user {
     max-width: 100%;
 }
-.canvas-assistant-working {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    align-self: flex-start;
-    padding: 7px 12px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--muted) 75%, transparent);
-    border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
-    font-size: 12px;
-    color: var(--muted-foreground);
-    line-height: 1.5;
-}
-.canvas-assistant-working-dots {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-}
-.canvas-assistant-working-dots > span {
-    width: 5px;
-    height: 5px;
-    border-radius: 999px;
-    background: var(--ring);
-    opacity: 0.35;
-    animation: canvas-assistant-dot-wave 1.2s ease-in-out infinite;
-}
-.canvas-assistant-working-dots > span:nth-child(2) {
-    animation-delay: 0.18s;
-}
-.canvas-assistant-working-dots > span:nth-child(3) {
-    animation-delay: 0.36s;
-}
 @keyframes canvas-assistant-pulse {
     0%, 100% { opacity: 0.4; transform: scale(0.9); }
     50% { opacity: 1; transform: scale(1.1); }
 }
-@keyframes canvas-assistant-dot-wave {
-    0%, 80%, 100% { opacity: 0.3; transform: translateY(0); }
-    40% { opacity: 1; transform: translateY(-2px); }
-}
 @media (prefers-reduced-motion: reduce) {
-    .canvas-assistant-live-dot,
-    .canvas-assistant-working-dots > span {
+    .canvas-assistant-live-dot {
         animation: none;
         opacity: 0.85;
     }
@@ -403,12 +358,24 @@
     border-color: var(--control-focus-ring);
 }
 .canvas-assistant-composer-footer {
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
     display: flex;
     align-items: center;
     gap: 8px;
 }
 .canvas-assistant-composer-tools { display: flex; align-items: center; gap: 4px; }
-.canvas-assistant-composer-settings { display: flex; flex: 1; min-width: 0; align-items: center; gap: 2px; flex-wrap: wrap; }
+.canvas-assistant-composer-settings { display: flex; flex: 1; min-width: 0; align-items: center; gap: 6px; flex-wrap: wrap; }
+.canvas-assistant-composer-settings .canvas-assistant-model { flex: 1 1 110px; }
+.canvas-assistant-composer-settings :is(.canvas-assistant-model, .canvas-assistant-permission) {
+    border-radius: var(--radius-md);
+    min-height: 28px;
+    color: var(--muted-foreground);
+}
+.canvas-assistant-composer-settings :is(.canvas-assistant-model, .canvas-assistant-permission):hover {
+    background: var(--muted);
+    color: var(--foreground);
+}
 .canvas-assistant-composer-actions { display: flex; flex-shrink: 0; align-items: center; gap: 6px; }
 .canvas-assistant-permission { width: 106px; font-size: 12px; }
 .canvas-assistant-attachments { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto; min-width: 0; }
@@ -697,15 +664,16 @@
     flex: 0 0 auto;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 24px;
+    width: 28px;
+    height: 28px;
     padding: 0;
-    border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--muted) 70%, transparent);
+    border: none;
+    border-radius: var(--radius-md);
+    background: transparent;
     color: var(--muted-foreground);
     cursor: pointer;
 }
+.canvas-assistant-usage-trigger[aria-expanded="true"],
 .canvas-assistant-usage-trigger:hover:not(:disabled) {
     background: var(--muted);
     border-color: color-mix(in srgb, currentColor 40%, transparent);
@@ -722,10 +690,6 @@
     stroke: currentColor;
     stroke-width: 2;
     stroke-linecap: round;
-}
-.canvas-assistant-usage-ring-dot {
-    fill: currentColor;
-    opacity: 0.75;
 }
 .canvas-assistant-usage-panel {
     display: flex;
@@ -903,7 +867,9 @@
     color: var(--foreground);
     font-size: 12px;
     line-height: 1.6;
-    vertical-align: baseline;
+    vertical-align: middle;
+    gap: 4px;
+    margin: 2px;
     overflow-wrap: anywhere;
 }
 
@@ -943,3 +909,6 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
+
+.canvas-assistant-mention img { width: 36px; height: 36px; border-radius: 5px; object-fit: cover; }
+.canvas-assistant-mention:hover img { position: relative; z-index: 1; transform: scale(2); object-fit: contain; }

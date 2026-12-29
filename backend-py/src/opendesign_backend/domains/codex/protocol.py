@@ -92,8 +92,8 @@ class SelectionTool:
             {"type": "inputText", "text": json.dumps({"selectedTypes": kinds})}]}
 
 
-def image_candidate(event: dict, thread: str, turn: str, source_digest: str | None = None) -> bytes | None:
-    """仅提取同回合的内联候选。改图须核对唯一输入摘要；不解引用文件路径或远端 ID。
+def image_candidate(event: dict, thread: str, turn: str, source_digest: str | list[str] | None = None) -> bytes | None:
+    """仅提取同回合的内联候选。改图逐张按序核对输入摘要；不解引用文件路径或远端 ID。
 
     限制编码大小和图像头尺寸，返回值仍须经完整图片解码与任务归属校验才能入库。
     """
@@ -111,10 +111,14 @@ def image_candidate(event: dict, thread: str, turn: str, source_digest: str | No
     if source_digest is None:
         if sources != []:
             return None
-    elif (not re.fullmatch("[0-9a-f]{64}", source_digest) or not isinstance(sources, list)
-          or len(sources) != 1 or not isinstance(sources[0], dict)
-          or sources[0].get("sha256") != source_digest):
-        return None
+    else:
+        expected = source_digest if isinstance(source_digest, list) else [source_digest]
+        if not expected or not isinstance(sources, list) or len(expected) != len(sources):
+            return None
+        for src, digest in zip(sources, expected, strict=True):
+            if (not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest)
+                    or not isinstance(src, dict) or src.get("sha256") != digest):
+                return None
     raw = item.get("result")
     if not isinstance(raw, str) or not raw or len(raw) > MAX_IMAGE_BYTES * 4 // 3:
         return None

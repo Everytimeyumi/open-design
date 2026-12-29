@@ -175,6 +175,9 @@ export const UPLOAD_REPLACEMENT_RESET_KEYS = [
     "depthSourceNodeId",
     "importSource",
     "emotionEdit",
+    "reverseImagePrompt",
+    "seriesResult",
+    "imageEditTool",
     "portraitTexture",
     "cameraControl",
 ] as const satisfies ReadonlyArray<keyof CanvasNodeMetadata | (typeof GENERATION_ERROR_METADATA_KEYS)[number]>;

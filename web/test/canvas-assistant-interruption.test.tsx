@@ -11,8 +11,8 @@ const interrupted: AssistantTurn = {
     change: { revisionBefore: 1, revisionAfter: 2, createdNodeIds: ["a", "b"], updatedNodeIds: [], createdEdgeIds: [] },
     error: "raw provider error", errorReason: "turn_timeout", cancelled: false, createdAt: "2026-10-08",
 };
-function render(turn = interrupted, options: { undone?: boolean; continue?: boolean } = {}) {
-    return renderToStaticMarkup(<CanvasAssistantTurnView turn={turn} status={{ undone: options.undone }} handledProposals={new Set()}
+function render(turn = interrupted, options: { undone?: boolean; continue?: boolean; stageTimeout?: boolean } = {}) {
+    return renderToStaticMarkup(<CanvasAssistantTurnView turn={turn} stageTimeout={options.stageTimeout} status={{ undone: options.undone }} handledProposals={new Set()}
         onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}}
         onContinue={options.continue === false ? undefined : () => {}} />);
 }
@@ -39,6 +39,11 @@ describe("自动继续消息只按已确认身份简短展示", () => {
 });
 
 describe("处理未完成仍保留可检查的结果", () => {
+    test("团队阶段超时不再提供普通续聊入口", () => {
+        const html = render(interrupted, { stageTimeout: true });
+        expect(html).toContain("重试当前阶段");
+        expect(html).not.toContain("继续处理");
+    });
     test("超时保留回复、实际改动与撤销，并提供中性状态和继续入口", () => {
         const html = render();
         expect(html).toContain("两个草案已创建");

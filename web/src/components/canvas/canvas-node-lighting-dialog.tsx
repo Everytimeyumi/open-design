@@ -312,7 +312,7 @@ export function CanvasNodeLightingPanel({ dataUrl, onClose, onConfirm }: { dataU
                     style={{ borderColor: theme.node.activeStroke, color: theme.node.activeStroke, background: "transparent" }}
                     onClick={handleApply}
                 >
-                    <Send className="size-3.5" />生成打光效果
+                    <Send className="size-3.5" />下一步 · 选模型
                 </motion.button>
             </div>
 

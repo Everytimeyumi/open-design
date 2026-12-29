@@ -1,8 +1,8 @@
-import { App, Button } from "antd";
+import { Button } from "antd";
 import { useEffect, useRef, useState } from "react";
 
-import { streamAgentConfirm, type AgentTurnEnd, type AssistantConfirmRequest } from "@/services/api/agent-assistant";
-import { emitAssistantQuestion } from "./canvas-assistant-question";
+import { streamAgentConfirm, type AssistantConfirmRequest } from "@/services/api/agent-assistant";
+import type { ResumeAction } from "./use-assistant-resume";
 
 /**
  * 写操作确认：后端在写类工具前停泊并推 `require_confirm`，界面必须给出「允许 / 拒绝」，
@@ -37,8 +37,8 @@ type Props = {
     canvasId: string;
     sessionId: string | null;
     agentId?: string;
-    /** 流结算后回调：附带流内终态（未收到 turn_end 时为 null），供宿主立即对齐停泊状态。 */
-    onSettled?: (end?: AgentTurnEnd | null) => void;
+    resume: ResumeAction;
+    submitting: boolean;
     /** 会话里仍停泊的写操作确认（刷新或切回会话后恢复）；变回空即表示已结算。 */
     pending?: AssistantConfirmRequest | null;
 };
@@ -48,10 +48,8 @@ function confirmSignature(request: AssistantConfirmRequest | null | undefined) {
     return `${request.replyId || ""}:${request.toolCalls.map((call) => `${call.id}:${call.name}`).join("|")}`;
 }
 
-export function CanvasAssistantConfirmDialog({ canvasId, sessionId, agentId, onSettled, pending }: Props) {
-    const { message } = App.useApp();
+export function CanvasAssistantConfirmDialog({ canvasId, sessionId, agentId, resume, submitting, pending }: Props) {
     const [request, setRequest] = useState<AssistantConfirmRequest | null>(null);
-    const [submitting, setSubmitting] = useState(false);
     const requestRef = useRef<AssistantConfirmRequest | null>(null);
     requestRef.current = request;
 
@@ -73,32 +71,15 @@ export function CanvasAssistantConfirmDialog({ canvasId, sessionId, agentId, onS
 
     const decide = async (confirmed: boolean) => {
         const current = request;
-        if (!current || !sessionId) return;
-        setSubmitting(true);
-        let settled: AgentTurnEnd | null = null;
-        try {
-            await streamAgentConfirm(
-                canvasId,
-                sessionId,
-                current.toolCalls.map((call) => ({ id: call.id, confirmed })),
-                {
-                    onRequireConfirm: (incoming) => setRequest(incoming),
-                    onQuestion: (incoming) => emitAssistantQuestion(canvasId, incoming),
-                    onTurnEnd: (end) => { settled = end; },
-                },
-                { agentId },
-            );
-            message.success(confirmed ? "已允许，助手继续执行" : "已拒绝，助手会换一种做法");
-            setRequest((value) => (value === current ? null : value));
-        } catch (error) {
-            message.error(error instanceof Error ? error.message : "确认没有送达");
-        } finally {
-            setSubmitting(false);
-            onSettled?.(settled);
-        }
+        if (!current || !sessionId || submitting) return;
+        await resume(confirmed ? "正在提交允许决定…" : "正在提交拒绝决定…",
+            (handlers, signal) => streamAgentConfirm(canvasId, sessionId,
+                current.toolCalls.map(call => ({ id: call.id, confirmed })), handlers, { signal, agentId, replyId: current.replyId }),
+            () => setRequest(value => value === current ? null : value));
     };
 
     if (!request) return null;
+    if (submitting) return null;
 
     return (
         <div className="canvas-assistant-card canvas-assistant-confirm" role="alertdialog" aria-label="助手要修改内容，需要你确认">

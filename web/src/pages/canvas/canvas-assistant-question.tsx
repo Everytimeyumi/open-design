@@ -1,15 +1,14 @@
-import { App, Button, Select, Tag } from "antd";
+import { Button, Select, Tag } from "antd";
 import { Check, ChevronLeft, ChevronRight, ChevronsUpDown, Pencil } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { AgentTurnEnd } from "@/services/api/agent-assistant";
 import {
     streamAgentAnswer,
     type AssistantQuestion,
     type AssistantQuestionAnswer,
     type AssistantQuestionRequest,
 } from "@/services/api/agent-assistant-question";
-import { emitAssistantConfirm } from "./canvas-assistant-confirm";
+import type { ResumeAction } from "./use-assistant-resume";
 import "./canvas-assistant-question.css";
 
 /**
@@ -50,22 +49,20 @@ type Props = {
     canvasId: string;
     sessionId: string | null;
     agentId?: string;
-    /** 流结算后回调：附带流内终态（未收到 turn_end 时为 null），供宿主立即对齐停泊状态。 */
-    onSettled?: (end?: AgentTurnEnd | null) => void;
+    resume: ResumeAction;
+    submitting: boolean;
     /** 会话里仍停泊的待回答问询（刷新或切回画布后重新展示）；变回空即表示已结算。 */
     pending?: AssistantQuestionRequest | null;
 };
 
 type DraftAnswer = { selected: string[]; other: string };
 
-export function CanvasAssistantQuestionCard({ canvasId, sessionId, agentId, onSettled, pending }: Props) {
-    const { message } = App.useApp();
+export function CanvasAssistantQuestionCard({ canvasId, sessionId, agentId, resume, submitting, pending }: Props) {
     const [request, setRequest] = useState<AssistantQuestionRequest | null>(null);
     const [index, setIndex] = useState(0);
     const [answers, setAnswers] = useState<Record<string, DraftAnswer>>({});
     const [expanded, setExpanded] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
-    const [submitting, setSubmitting] = useState(false);
     const [activeOption, setActiveOption] = useState(-1);
     const containerRef = useRef<HTMLDivElement | null>(null);
     const requestRef = useRef<AssistantQuestionRequest | null>(null);
@@ -127,23 +124,10 @@ export function CanvasAssistantQuestionCard({ canvasId, sessionId, agentId, onSe
     const settle = async (payload: AssistantQuestionAnswer[], cancel: boolean) => {
         const current = requestRef.current;
         if (!current || !sessionId || submitting) return;
-        setSubmitting(true);
-        let settled: AgentTurnEnd | null = null;
-        try {
-            await streamAgentAnswer(canvasId, sessionId, payload, {
-                onRequireConfirm: (incoming) => emitAssistantConfirm(canvasId, incoming),
-                onQuestion: (incoming) => emitAssistantQuestion(canvasId, incoming),
-                onTurnEnd: (end) => { settled = end; },
-            }, { agentId: current.agentId || agentId, replyId: current.requestId, cancel });
-            if (cancel) message.info("已取消提问，助手会总结当前状态");
-            else message.success("已回答，助手继续执行");
-            setRequest((value) => (value === current ? null : value));
-        } catch (error) {
-            message.error(error instanceof Error ? error.message : "回答没有送达，请重试");
-        } finally {
-            setSubmitting(false);
-            onSettled?.(settled);
-        }
+        await resume(cancel ? "正在取消提问…" : "正在提交回答…",
+            (handlers, signal) => streamAgentAnswer(canvasId, sessionId, payload, handlers,
+                { signal, agentId: current.agentId || agentId, replyId: current.requestId, cancel }),
+            () => setRequest(value => value === current ? null : value));
     };
 
     const submit = async (responses = answers) => {
@@ -213,6 +197,7 @@ export function CanvasAssistantQuestionCard({ canvasId, sessionId, agentId, onSe
         }
     };
 
+    if (submitting) return null;
     return (
         <div
             ref={containerRef}

@@ -1,3 +1,4 @@
+import { useSeries } from "@/components/series-entry";
 import { useImageCreation } from "@/components/creation-image-dialog";
 // 助手生成审批：模型、参数与参考素材一次性确认，直接内嵌在输入区里（不使用 Modal）。
 // 输入区确认不会盖住画布，用户可以对照助手要改的内容做判断。
@@ -55,6 +56,7 @@ function GenerationSummary({ proposals }: { proposals: AssistantGenerationPropos
 }
 
 export function CanvasAssistantApprovalDialog({ approval, busy = false, disabledReason, onCancel, onAdjust, onConfirm }: Props) {
+    const series = useSeries();
     const openImage = useImageCreation();
     const image = approval?.kind === "generation" ? approval.proposal as AssistantGenerationProposal : null;
     const targets = image?.targets?.length ? image.targets : image?.order?.targetViews;
@@ -66,7 +68,9 @@ export function CanvasAssistantApprovalDialog({ approval, busy = false, disabled
     const ids = proposals.flatMap(p => p.production?.targets.map(t => t.nodeId) ?? p.nodeIds);
     const reason = disabledReason || (new Set(ids).size < ids.length ? "同一节点有多个方案，请取消后在对话中单独选择。" : "");
     const title = isScript ? "确认运行脚本？" : "确认生成";
-    const okText = isScript ? "运行脚本" : "确认生成";
+    const canReview = series && !isScript && ids.length > 1 && proposals.every(p => p.kind === "image" &&
+        !p.parked && !p.production && (p.targets || p.order?.targetViews || []).every(t => t.kind === "image")) && series.canStart(ids);
+    const okText = isScript ? "运行脚本" : canReview ? "原方案全部生成" : "确认生成";
     return (
         <div className="canvas-assistant-card canvas-assistant-composer-prompt canvas-assistant-approval" role="dialog" aria-label={title}>
             {isScript && <p className="canvas-assistant-confirm-title">{title}</p>}
@@ -74,6 +78,12 @@ export function CanvasAssistantApprovalDialog({ approval, busy = false, disabled
                 {isScript ? assistantScriptProposalLines(proposal as AssistantScriptProposal, true)
                     .map((line, index) => <div key={index}>{line}</div>) : <GenerationSummary proposals={proposals} />}
             </div>
+            {canReview && <div className="flex flex-wrap items-center gap-2">
+                <Button size="small" disabled={busy || !!reason} onClick={() => { onCancel(); series.open(ids); }}>
+                    先生成样片或调整参考图
+                </Button>
+                <span className="canvas-assistant-meta">从画布草稿另行确认，原提案不提交。</span>
+            </div>}
             {reason ? <p className="canvas-assistant-meta" role="status">{reason}</p> : null}
             <div className="canvas-assistant-card-actions">
                 <Button size="small" onClick={onCancel} disabled={busy}>取消</Button>

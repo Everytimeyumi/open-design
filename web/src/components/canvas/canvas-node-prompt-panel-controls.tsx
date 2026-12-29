@@ -1,6 +1,6 @@
 import { CreationModelSelect } from "@/components/creation-model-select";
 import { useNodeImageTask } from "@/components/creation-image-dialog";
-import { codexImageInputError, isCodexModel } from "@/lib/creation-models";
+import { CODEX_REFERENCE_LIMIT, codexImageInputError, isCodexModel } from "@/lib/creation-models";
 import { useCodexDefault, useInventory } from "@/services/creation-inventory";
 import { Button, InputNumber } from "antd";
 import { useMemo, type CSSProperties } from "react";
@@ -77,10 +77,15 @@ export function useCanvasNodeGenerationPreview({
         options: modelRequestOptions(config, mode),
         videoSeconds: mode === "video" ? config.videoSeconds : undefined,
     };
+    const reverse = mode === "text" && node.metadata?.reverseImagePrompt;
+    const { inventory: catalog } = useInventory(mode === "image" || !!reverse);
     const preferredImage = useCodexDefault("image");
     const imageModel = node.metadata?.model || preferredImage;
-    const codexImage = mode === "image" && isCodexModel(imageModel) ? imageModel : "";
-    const currentModelCompatibilityError = codexImage ? codexImageInputError(inputSummary, !!prompt.trim()) : !simpleMode && availableModels.length && config.model
+    const codexImage = (mode === "image" || reverse) && isCodexModel(reverse ? node.metadata?.model : imageModel) ? imageModel : "";
+    const editError = reverse && inputSummary.imageCount !== 1 ? "反推需要一张参考图。" :
+        codexImageInputError(reverse ? { ...inputSummary, textCount: 1 } : inputSummary, !!prompt.trim(), catalog?.models?.find(m => "codex:" + m.model === imageModel)?.imageInput, reverse ? 1 : CODEX_REFERENCE_LIMIT);
+    const staleEdit = node.metadata?.imageEditTool && imageModel.includes("::") && config.model !== imageModel;
+    const currentModelCompatibilityError = staleEdit ? "已选编辑模型不兼容或已失效，请重新选择。" : codexImage ? editError : !simpleMode && availableModels.length && config.model
         ? modelCompatibilityError(config, config.model, { ...requirements, videoSeconds: undefined, imageSize: undefined, options: undefined })
         : "";
     const priceChannel = resolveModelChannel(config, config.model);
@@ -167,8 +172,9 @@ export function CanvasNodePromptFooterControls({
     onTogglePickConnect,
     onConfigChange,
     onImageSettingsOpenChange,
-    onSubmit,
+    onSubmit, targetPicker,
 }: {
+    targetPicker?: React.ReactNode;
     expanded: boolean;
     simpleMode: boolean;
     mode: CanvasGenerationMode;
@@ -196,8 +202,9 @@ export function CanvasNodePromptFooterControls({
     const rememberVideoSettings = useCreationPreferencesStore((state) => state.rememberVideoSettings);
     const { config, requirements, availableModels, resolvedRequirements, isSubmitDisabled } = preview;
     const imageTask = useNodeImageTask();
-    const { inventory } = useInventory(mode === "image" && !!imageTask);
-    const unifiedImage = mode === "image" && imageTask && (preview.codexImage || inventory?.connected);
+    const reverse = mode === "text" && node.metadata?.reverseImagePrompt;
+    const { inventory } = useInventory((mode === "image" || !!reverse) && !!imageTask);
+    const unifiedImage = (mode === "image" || reverse) && imageTask && (preview.codexImage || inventory?.connected);
     const monochromeAccent = theme.node.activeStroke;
     const actionLabel = isRunning ? "生成中" : "生成";
 
@@ -206,7 +213,7 @@ export function CanvasNodePromptFooterControls({
             <Button
                 type="text"
                 className="canvas-node-composer-submit canvas-node-composer-submit-canvas"
-                disabled={isRunning || isSubmitDisabled || !!(preview.codexImage && (!imageTask || imageTask.busy || imageTask.png))}
+                disabled={isRunning || isSubmitDisabled || !!(preview.codexImage && (!imageTask || imageTask.busy || imageTask.png || imageTask.reply))}
                 style={
                     {
                         color: isSubmitDisabled ? theme.node.faint : theme.node.text,
@@ -254,9 +261,9 @@ export function CanvasNodePromptFooterControls({
         <div className="canvas-node-composer-footer">
             <div className={expanded ? "min-w-0 flex-1" : "canvas-node-composer-model"}>
                 {unifiedImage ? (
-                    <CreationModelSelect kind="image" requirements={resolvedRequirements} className="w-full" compact disabled={isRunning}
-                        value={preview.codexImage || config.model}
-                        onChange={model => onConfigChange(node.id, isCodexModel(model) ? { model } :
+                    <CreationModelSelect tool={node.metadata?.imageEditTool} kind={reverse ? "assistant" : "image"} requirements={resolvedRequirements} className="w-full" compact disabled={isRunning}
+                        value={preview.codexImage || (node.metadata?.imageEditTool && node.metadata.model) || config.model}
+                        onChange={model => onConfigChange(node.id, reverse || isCodexModel(model) ? { model } :
                             { model, ...defaultImageParamsForModel(config, model) })}
                         onManage={() => navigateToSettings({ section: "channels", continueCreation: true })} />
                 ) : availableModels.length ? (
@@ -304,7 +311,7 @@ export function CanvasNodePromptFooterControls({
                     compact={!expanded}
                     label={autoLinkLabel}
                 />
-                {mode === "text" ? (
+                {reverse && preview.codexImage ? <span className="text-xs">发送图片与说明 · 套餐</span> : mode === "text" ? (
                     <Tooltip title="文本生成份数（默认 1，可在生成配置中调整）">
                         <InputNumber
                             size="small"
@@ -316,7 +323,7 @@ export function CanvasNodePromptFooterControls({
                             className="!w-14 !h-7 [&_.ant-input-number-input]:!text-[var(--fs-tiny)]"
                         />
                     </Tooltip>
-                ) : preview.codexImage ? <span className="text-xs">套餐 · 1 张</span> : mode === "image" ? (
+                ) : preview.codexImage ? <>{targetPicker}<span className="text-xs">{requirements.input?.imageCount ? requirements.input.imageCount > 1 ? `发送 ${requirements.input.imageCount} 张原图 · 套餐` : "发送原图 · 套餐" : "套餐 · 1 张"}</span></> : mode === "image" ? (
                     <>
                         <CanvasCameraControlPopover
                             cameraControl={node.metadata?.cameraControl}

@@ -9,6 +9,7 @@ export type AssistantDelegation = {
     prompt: string;
     status: AssistantDelegationStatus;
     reply?: string;
+    summaryTruncated?: boolean;
 };
 
 /** NDJSON delegation 行：phase=start 先占位，phase=end 补状态与最终回复。 */

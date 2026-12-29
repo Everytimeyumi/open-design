@@ -1,3 +1,5 @@
+import { buildNodeGenerationContext } from "@/components/canvas/canvas-node-generation";
+import type { ReferenceImage } from "@/types/image";
 import { hydrateBackendGeneratedOutputs } from "@/services/project-asset-sync";
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -37,6 +39,7 @@ import { useCanvasStoryboard } from "./use-canvas-storyboard";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
 
 type UseCanvasGenerationOrchestrationOptions = {
+    openSeries?: (ids: string[]) => void;
     pageUi: CanvasPageUiStoreHook;
     readOnly?: boolean;
     onEditGenerationInput?: (node: CanvasNodeData) => void;
@@ -60,6 +63,7 @@ type UseCanvasGenerationOrchestrationOptions = {
 };
 
 export function useCanvasGenerationOrchestration({
+    openSeries,
     pageUi,
     readOnly = false,
     onEditGenerationInput,
@@ -190,6 +194,7 @@ export function useCanvasGenerationOrchestration({
         updateScriptRow,
         updateScriptRows,
     } = useCanvasStoryboard({
+        openSeries,
         pageUi,
         projectId,
         addedSkills,
@@ -338,7 +343,7 @@ export function useCanvasGenerationOrchestration({
     );
 
     // 助手独立文生图：新建节点并冻结请求所选渠道，不继承当前选区或其他节点的输入。
-    const generateAssistantImage = async (model: string, prompt: string) => {
+    const generateAssistantImage = async (model: string, prompt: string, refs: ReferenceImage[] = []) => {
         if (readOnly || !projectLoaded || !selectableModelsByCapability(effectiveConfig, "image").includes(model)) {
             throw new Error("图片模型不可用");
         }
@@ -350,6 +355,11 @@ export function useCanvasGenerationOrchestration({
                 ...defaultImageParamsForModel(effectiveConfig, model), generationResultPlacement: "replace-node" },
         };
         const next = [...nodesRef.current, node];
+        const resolved = buildNodeGenerationContext(node.id, next, connectionsRef.current, prompt, assets).referenceImages;
+        if (resolved.length !== refs.length || resolved.some((item, index) => {
+            const ref = refs[index];
+            return ref.storageKey ? item.storageKey !== ref.storageKey : !ref.dataUrl || item.dataUrl !== ref.dataUrl;
+        })) throw new Error("参考图已变化，请重新确认。");
         nodesRef.current = next;
         setNodes(next);
         pageUi.getState().setSelectedNodeIds(new Set([node.id]));

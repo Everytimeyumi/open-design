@@ -77,14 +77,14 @@ export function CanvasAssistantDelegations({ delegations, leaderName, live = fal
                                 </span>
                                 <span className="canvas-assistant-delegation-state">
                                     <StatusIcon status={status} />
-                                    {STATUS_TEXT[status]}
+                                    {STATUS_TEXT[status]}{item.summaryTruncated && " · 摘要已缩短"}
                                     {canExpand ? <ChevronDown className={`size-3 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" /> : null}
                                 </span>
                             </button>
                             {open ? (
                                 <div className="canvas-assistant-delegation-reply">
                                     {status === "error" ? <p className="canvas-assistant-meta">这位成员没有完成，由负责人决定是否继续。</p> : null}
-                                    {status === "truncated" ? <p className="canvas-assistant-meta">结果较长，已截断。</p> : null}
+                                    {status === "truncated" ? <p className="canvas-assistant-meta">回复不完整，请核对交付内容。</p> : null}
                                     {item.reply ? <CanvasAssistantReply text={item.reply} /> : status !== "error" ? <p className="canvas-assistant-meta">成员没有返回文字结果。</p> : null}
                                 </div>
                             ) : null}

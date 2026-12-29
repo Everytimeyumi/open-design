@@ -12,6 +12,11 @@ import { chromium, type Browser } from "playwright";
 
 let browser: Browser, server: ReturnType<typeof Bun.serve>;
 let chatRequests = 0;
+let pending: "answer" | "mismatch" | "rejected" | "disconnect" | "confirm" | undefined;
+let releaseResume: (() => void) | undefined;
+let resumeRequests = 0;
+const question = { requestId: "ask-1", questions: [{ question: "选择角色", header: "角色", options: [{ label: "橘猫" }] }] };
+const confirm = { replyId: "write-1", toolCalls: [{ id: "write", name: "canvas.nodes.create" }] };
 let continueThinking: (() => void) | undefined;
 
 const CHUNKS = ["第一段内容。", "第二段内容。", "第三段内容。", "第四段内容。"];
@@ -127,7 +132,27 @@ beforeAll(async () => {
             if (pathname.endsWith("/assistant/ui-session")) return ok({ token: "synthetic-only", expiresAt: new Date(Date.now() + 1_800_000).toISOString() });
             if (pathname.endsWith("/assistant/status")) return ok({ available: true });
             if (pathname.endsWith("/assistant/sessions")) return ok({ currentSessionId: "stream-session", sessions: [] });
-            if (pathname.endsWith("/assistant/history")) return ok({ sessionId: "stream-session", turns: [], active: null });
+            if (pathname.endsWith("/assistant/history")) return ok({ sessionId: "stream-session", turns: [], active: null,
+                pendingQuestion: pending && pending !== "confirm" ? question : null, pendingConfirm: pending === "confirm" ? confirm : null });
+            if (pathname.endsWith("/assistant/answer") || pathname.endsWith("/assistant/confirm")) {
+                resumeRequests++;
+                if (pending === "rejected") return Response.json({ reason: "invalid_answer" }, { status: 400 });
+                return ndjsonStream(async line => {
+                    if (pending === "mismatch") {
+                        line({ type: "turn_end", error: "invalid", errorReason: "answer_mismatch", reply: "", toolCalls: [] });
+                        return;
+                    }
+                    line({ type: "lifecycle", phase: "tool", toolName: "canvas.get" });
+                    await new Promise<void>(resolve => { releaseResume = resolve; });
+                    if (pending === "disconnect") return;
+                    line({ type: "lifecycle", phase: "tool_end", toolName: "canvas.get", success: true });
+                    line({ type: "reasoning_snapshot", segments: [{ id: "summary", status: "streaming", text: "已核对角色参考图" }] });
+                    await new Promise<void>(resolve => { releaseResume = resolve; });
+                    pending = undefined;
+                    line({ type: "turn_end", turnId: "resume", sessionId: "stream-session", reply: "分镜方案已整理", toolCalls: [],
+                        reasoning: [{ id: "summary", status: "done", text: "已核对角色参考图" }] });
+                });
+            }
             if (pathname.endsWith("/assistant/chat")) {
                 chatRequests++;
                 // 面板按钮决定脚本：思考用例走带思考分片的慢速替身。
@@ -280,3 +305,64 @@ test("终态权威空思考清掉流里显示过的旧内容", async () => {
         expect(chatRequests).toBe(requestsBefore + 1);
     } finally { await page.close(); }
 }, 40000);
+
+for (const scenario of ["answer", "confirm", "disconnect", "rejected", "mismatch"] as const) {
+    test("停泊续跑按事件显示进度，不重复提交 · " + scenario, async () => {
+        pending = scenario;
+        resumeRequests = 0;
+        const page = await browser.newPage({ viewport: { width: 840, height: 740 }, reducedMotion: "reduce" });
+        page.setDefaultTimeout(4500);
+        try {
+            await page.goto(server.url.toString());
+            await page.addStyleTag({ path: import.meta.dir + "/../src/pages/canvas/canvas-assistant-activity.css" });
+            if (scenario === "answer") await page.clock.install();
+            if (scenario !== "confirm") await page.getByText("橘猫", { exact: true }).click();
+            await page.getByRole("button", { name: scenario === "confirm" ? /允\s*许/ : "提交回答" }).click();
+            const activity = page.locator(".canvas-resume-activity");
+            if (scenario === "rejected" || scenario === "mismatch") {
+                await activity.getByRole("alert").waitFor();
+                if (scenario === "mismatch") expect(await activity.innerText()).toContain("回答与待回答的问题不一致");
+                await page.locator(".canvas-assistant-question-option.is-selected").waitFor();
+                expect(resumeRequests).toBe(1);
+                return;
+            }
+            await activity.getByText("正在读取画布。").waitFor();
+            expect(await page.getByText(/正在等你回答|正在提交回答/).count()).toBe(0);
+            expect(await activity.locator(".canvas-activity-grid i").first().evaluate(el => getComputedStyle(el).animationName)).toBe("none");
+            if (scenario === "answer") {
+                await page.emulateMedia({ reducedMotion: "no-preference" });
+                expect(await activity.locator("i").first().evaluate(el => getComputedStyle(el).animationName)).toBe("assistant-grid-sweep");
+                await page.clock.fastForward(5100);
+                await activity.getByText(/引用画布素材/).waitFor();
+                await activity.evaluate(el => { el.style.width = "288px"; });
+                expect(await activity.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+                await activity.getByText("不再显示").click();
+                expect(await activity.locator(".canvas-activity-tip").count()).toBe(0);
+                await page.clock.fastForward(31000);
+                await activity.getByText(/没有新进度/).waitFor();
+                expect(await activity.getByRole("alert").count()).toBe(0);
+            }
+            releaseResume?.();
+            if (scenario === "disconnect") {
+                await page.getByRole("alert").filter({ hasText: "连接中断" }).waitFor();
+                await page.getByRole("button", { name: "核对最新状态" }).click();
+                await page.locator(".canvas-assistant-question-option.is-selected").waitFor();
+            } else {
+                const toggle = activity.getByTestId("assistant-reasoning").getByRole("button");
+                await activity.getByRole("button", { name: /已完成 1 项操作/ }).click();
+                await activity.getByText("已读取画布", { exact: true }).waitFor();
+                await toggle.click();
+                await activity.getByText("已核对角色参考图").waitFor();
+                releaseResume?.();
+                await page.getByText("分镜方案已整理").waitFor();
+                await page.getByText("已核对角色参考图").waitFor();
+                expect(await activity.count()).toBe(0);
+            }
+            expect(resumeRequests).toBe(1);
+        } finally {
+            releaseResume?.();
+            pending = undefined;
+            await page.close();
+        }
+    }, 18000);
+}

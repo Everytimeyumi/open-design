@@ -42,7 +42,7 @@ type CanvasNodeToolbarProps = {
     onSaveAsset: (node: CanvasNodeData) => void;
     onMaskEdit: (node: CanvasNodeData) => void;
     onEmotion: (node: CanvasNodeData) => void;
-    onPortraitTexture: (node: CanvasNodeData) => void;
+    onPortraitTexture: (node: CanvasNodeData, tool?: "texture" | "enhance") => void;
     onCrop: (node: CanvasNodeData) => void;
     onSplit: (node: CanvasNodeData, params: ImageSplitParams) => void;
     onUpscale: (node: CanvasNodeData) => void;
@@ -332,7 +332,7 @@ export function CanvasNodeToolbar({
     // underlying handlers/tool definitions intact, but only expose the actions
     // that belong to the four image workflows in the primary dock.
     const imagePrimaryTools = primary.filter((tool) => tool.id === "maskEdit");
-    const portraitTools = compact ? [] : isImage ? inGroup("portrait").filter((tool) => tool.id === "emotion") : inGroup("portrait");
+    const portraitTools = compact ? [] : isImage ? inGroup("portrait").filter((tool) => tool.id === "emotion" || tool.id === "portraitTexture") : inGroup("portrait");
     const viewpointLightingTools = compact ? [] : isImage ? [...inGroup("viewpoint"), ...inGroup("lighting")].filter((tool) => tool.id === "angle" || tool.id === "lighting") : [...inGroup("viewpoint"), ...inGroup("lighting")];
     const panoramaTools = compact || isImage ? [] : inGroup("panorama");
     const processTools = compact
@@ -340,6 +340,7 @@ export function CanvasNodeToolbar({
         : isImage
           ? [...inGroup("process").filter((tool) => tool.id === "crop" || tool.id === "split" || tool.id === "annotation"), ...allTools.filter((tool) => tool.id === "reversePrompt")]
           : inGroup("process");
+    if (hasImage && !simpleMode) processTools.push({ id: "enhance", label: "AI 高清重绘", icon: <UpscaleToolbarIcon />, group: "process", order: 2, onClick: () => onPortraitTexture(node, "enhance") });
     const allWorkspaceTools = inGroup("workspace");
     const workspaceTools = narrow ? [] : allWorkspaceTools;
     const utilityTools = inGroup("utility");

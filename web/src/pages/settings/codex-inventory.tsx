@@ -1,3 +1,4 @@
+import { EditModelSettings } from "@/components/edit-model-settings";
 import { Button, Input } from "antd";
 import { useEffect, useState } from "react";
 
@@ -89,5 +90,6 @@ export function CodexInventory() {
                 <p className="text-xs text-foreground/65">预设仅保存在此客户端。创作助手可直接选择目录中的模型，无需保存预设。</p>
             </div>
         </div>}
+        <EditModelSettings />
     </div>;
 }
