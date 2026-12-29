@@ -521,7 +521,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                         />
                     ) : null}
                     {maskEditActive && maskEditConfig && hasImageContent ? (
-                        <CanvasImageMaskEditor
+                        <CanvasImageMaskEditor node={data}
                             imageDimensions={{ width: Math.max(1, data.metadata?.naturalWidth || data.width), height: Math.max(1, data.metadata?.naturalHeight || data.height) }}
                             scale={scale}
                             config={maskEditConfig}

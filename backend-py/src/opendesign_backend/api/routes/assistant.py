@@ -220,78 +220,7 @@ def register(app, ctx):
 
     @app.post("/api/assistant/chat")
     async def assistant_chat(request: Request):
-        from ...domains.assistant import turns
-        from ...domains.assistant_engine import agent_registry
-        from ...domains.assistant_engine import assistant_admission as admission
-
-        def rejected(response):
-            # 只有写快照之前的失败能证明「没有业务回合」，前端据此判定消息未发送。
-            response.headers[admission.ADMISSION_HEADER] = admission.REJECTED
-            return response
-
-        user_id, bad = _assistant_guard(request, True)
-        if bad is not None:
-            return rejected(bad)
-        try:
-            payload = admission.parse(await request.body())
-        except admission.AdmissionError as e:
-            return rejected(error_response(AppError(e.status, e.message)))
-        bad = _assistant_canvas_guard(user_id, payload["canvasId"])
-        if bad is not None:
-            return rejected(bad)
-        reader = lambda c, u, cid: json.dumps(assistant_chat_domain._read_canvas(c, u, cid)).encode()
-        try:
-            admission.check_selected_nodes(
-                payload, assistant_chat_domain._read_canvas(conn, user_id, payload["canvasId"]))
-            admission.validate_attachment_media(conn, user_id, payload["canvasId"], payload["attachments"])
-            payload["skills"] = admission.validate_agent_skills(conn, user_id, payload["skills"])
-            try:
-                agent = agent_registry.require_agent(conn, user_id, payload["agentId"])
-            except agent_registry.AgentError as e:
-                return rejected(error_response(AppError(400, e.message, reason=e.code)))
-            allowed_skills = agent_registry.skill_ids_for_turn(agent)
-            if allowed_skills is not None:
-                for pin in payload["skills"]:
-                    if pin.get("skillId") not in allowed_skills:
-                        raise admission.AdmissionError(400, "所选技能不在当前助手的技能范围内")
-            references = admission.normalize_references(conn, user_id, payload["references"])
-            session_id = assistant_sessions_domain.resolve_for_chat(
-                conn, user_id, payload["canvasId"], payload["sessionId"])
-            turn_id = admission.new_turn_id()
-            turn_input = admission.turn_input(payload, references)
-            turn_input["permission_mode"] = agent_registry.effective_permission_mode(
-                turn_input.get("permission_mode"), agent)
-            assistant_turns.begin(conn, user_id, payload["canvasId"], turn_id, turn_input, reader, session_id)
-        except admission.AdmissionError as e:
-            return rejected(error_response(AppError(e.status, e.message)))
-        except assistant_sessions_domain.SessionError as e:
-            return rejected(error_response(AppError(e.status, e.message or "内置创作助手宿主拒绝了该请求",
-                                                    reason=e.reason)))
-        except assistant_turns.TurnError as e:
-            status = {"turn_id_conflict": 409, "turn_not_found": 404, "session_busy": 409}.get(e.reason, 400)
-            return rejected(error_response(AppError(status, e.message, reason=e.reason)))
-        chat_kwargs = {"turn_input": turn_input, "request_id": payload["requestId"],
-                       "begin_turn": False, "agent_id": agent.agent_id}
-        detach = request.headers.get("X-Opendesign-Observer-Mode", "") == "detach"
-
-        async def gen():
-            if detach:
-                from ...domains.assistant_engine import assistant_detached
-                await assistant_detached.start_detached_turn(
-                    conn, data_dir, user_id, payload["canvasId"], turn_id, payload["message"],
-                    session_id, **chat_kwargs)
-                # detach：缓冲传输立即回 observer_error，
-                # 后台 drainer 结算 outputs，UI 轮询 history 进度。
-                yield '{"type":"observer_error","reason":"buffered_transport"}\n'
-            else:
-                async for line in assistant_chat_domain.run_chat(
-                        conn, data_dir, user_id, payload["canvasId"], turn_id, payload["message"],
-                        session_id=session_id, **chat_kwargs):
-                    yield line
-
-        return StreamingResponse(gen(), media_type="application/x-ndjson",
-                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no",
-                                          admission.ADMISSION_HEADER: admission.ADMITTED})
+        return await stream_chat(ctx, request)
 
     @app.post("/api/assistant/confirm")
     async def assistant_confirm(request: Request):
@@ -764,3 +693,93 @@ def register(app, ctx):
         if provider is None:
             return ops_fail(503, "助手模型或凭据还没准备好", reason)
         return ok({"restarted": True})
+
+
+async def stream_chat(ctx, request, *, codex=False):
+    """复用回合准入与历史流。仅已通过专用登录路由的请求能进入 Codex 分支。"""
+    conn, data_dir = ctx.conn, ctx.data_dir
+    from ...domains.assistant import turns
+    from ...domains.assistant_engine import agent_registry
+    from ...domains.assistant_engine import assistant_admission as admission
+
+    def rejected(response):
+        # 只有写快照之前的失败能证明「没有业务回合」，前端据此判定消息未发送。
+        response.headers[admission.ADMISSION_HEADER] = admission.REJECTED
+        return response
+
+    user_id, bad = ctx._assistant_guard(request, True)
+    if bad is not None:
+        return rejected(bad)
+    try:
+        payload = admission.parse(await request.body())
+    except admission.AdmissionError as e:
+        return rejected(error_response(AppError(e.status, e.message)))
+    choice = payload.get("selectedModel", "")
+    if codex != (choice.startswith("codex:") and "::" not in choice):
+        return rejected(error_response(AppError(400, "模型来源与接口不符")))
+    if codex and (payload["attachments"] or payload["skills"] or payload["references"]
+                  or not isinstance(payload["message"], str) or len(payload["message"]) > 8000
+                  or len(payload["selectedNodeIds"]) > 100):
+        return rejected(error_response(AppError(400, "套餐对话仅支持文字和选区类型")))
+    bad = ctx._assistant_canvas_guard(user_id, payload["canvasId"])
+    if bad is not None:
+        return rejected(bad)
+    reader = lambda c, u, cid: json.dumps(assistant_chat_domain._read_canvas(c, u, cid)).encode()
+    try:
+        admission.check_selected_nodes(
+            payload, assistant_chat_domain._read_canvas(conn, user_id, payload["canvasId"]))
+        admission.validate_attachment_media(conn, user_id, payload["canvasId"], payload["attachments"])
+        payload["skills"] = admission.validate_agent_skills(conn, user_id, payload["skills"])
+        try:
+            agent = agent_registry.require_agent(conn, user_id, payload["agentId"])
+        except agent_registry.AgentError as e:
+            return rejected(error_response(AppError(400, e.message, reason=e.code)))
+        if choice and (agent.team_member_ids or (agent.design_version and agent.model_key)):
+            raise admission.AdmissionError(400, "团队和固定模板使用各自的模型配置")
+        if choice and not codex:
+            provider, reason = assistant_provider_domain.resolve_model_provider(data_dir, choice)
+            if provider is None:
+                return rejected(error_response(AppError(400, "所选模型不可用，请重新选择", reason=reason)))
+        allowed_skills = agent_registry.skill_ids_for_turn(agent)
+        if allowed_skills is not None:
+            for pin in payload["skills"]:
+                if pin.get("skillId") not in allowed_skills:
+                    raise admission.AdmissionError(400, "所选技能不在当前助手的技能范围内")
+        references = admission.normalize_references(conn, user_id, payload["references"])
+        session_id = assistant_sessions_domain.resolve_for_chat(
+            conn, user_id, payload["canvasId"], payload["sessionId"])
+        turn_id = admission.new_turn_id()
+        turn_input = admission.turn_input(payload, references)
+        turn_input["permission_mode"] = agent_registry.effective_permission_mode(
+            turn_input.get("permission_mode"), agent)
+        assistant_turns.begin(conn, user_id, payload["canvasId"], turn_id, turn_input, reader, session_id)
+    except admission.AdmissionError as e:
+        return rejected(error_response(AppError(e.status, e.message)))
+    except assistant_sessions_domain.SessionError as e:
+        return rejected(error_response(AppError(e.status, e.message or "内置创作助手宿主拒绝了该请求",
+                                                reason=e.reason)))
+    except assistant_turns.TurnError as e:
+        status = {"turn_id_conflict": 409, "turn_not_found": 404, "session_busy": 409}.get(e.reason, 400)
+        return rejected(error_response(AppError(status, e.message, reason=e.reason)))
+    chat_kwargs = {"turn_input": turn_input, "request_id": payload["requestId"],
+                   "begin_turn": False, "agent_id": agent.agent_id}
+    detach = request.headers.get("X-Opendesign-Observer-Mode", "") == "detach"
+
+    async def gen():
+        if detach:
+            from ...domains.assistant_engine import assistant_detached
+            await assistant_detached.start_detached_turn(
+                conn, data_dir, user_id, payload["canvasId"], turn_id, payload["message"],
+                session_id, **chat_kwargs)
+            # detach：缓冲传输立即回 observer_error，
+            # 后台 drainer 结算 outputs，UI 轮询 history 进度。
+            yield '{"type":"observer_error","reason":"buffered_transport"}\n'
+        else:
+            async for line in assistant_chat_domain.run_chat(
+                    conn, data_dir, user_id, payload["canvasId"], turn_id, payload["message"],
+                    session_id=session_id, **chat_kwargs):
+                yield line
+
+    return StreamingResponse(gen(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no",
+                                      admission.ADMISSION_HEADER: admission.ADMITTED})

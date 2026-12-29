@@ -17,6 +17,7 @@ from agentscope.message import TextBlock, ToolCallBlock
 from agentscope.model import ChatModelBase, ChatResponse
 
 from opendesign_backend.domains import workspace
+from opendesign_backend.domains.assistant.settings import set_confirm_writes
 from opendesign_backend.domains.assistant_engine import agent_registry, design_profiles, design_runs
 from opendesign_backend.domains.assistant_engine import assistant_chat
 from opendesign_backend.domains.assistant_engine import assistant_agent_state
@@ -225,6 +226,7 @@ async def test_design_turn(conn, env, monkeypatch, tmp_path, agent_id, mode):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("accept", [True, False])
 async def test_design_selection_survives_confirmation(conn, env, monkeypatch, tmp_path, accept):
+    set_confirm_writes(conn, True)
     doc = assistant_chat._read_canvas(conn, env, "c1")
     doc["nodes"] = [{"id": key, "type": "text", "title": "周五"} for key in ("one", "two")]
     canvas_projects.upsert_canvas_project(conn, env, json.dumps(doc).encode())
@@ -335,6 +337,7 @@ async def test_design_pilot(conn, env, monkeypatch, tmp_path, team, brief, stabl
              for key in (stable, "copy")]
     call = ToolCallBlock(id="apply", name="canvas.nodes.create", input=json.dumps(
         {"canvasId": "c1", "expectedRevision": doc["revision"], "nodes": nodes}))
+    set_confirm_writes(conn, True)
     models.extend([ScriptModel([[call]]), ScriptModel([_text("写入完成")])])
     lines = [json.loads(line) async for line in assistant_chat.run_chat(
         conn, str(tmp_path), env, "c1", "adbb000000000001", "将规范与文案分别落图",
@@ -713,6 +716,7 @@ async def test_scripted_team_matrix(conn, env, monkeypatch, tmp_path, key, scena
                 model.reserve = reserve_request
                 return model
 
+            set_confirm_writes(db, True)
             monkeypatch.setattr(assistant_chat, "build_model", deliver)
             lines = [json.loads(line) async for line in assistant_chat.run_chat(
                 db, str(tmp_path), env, "c1", "facd000000000001", "仅修改所选目标为" + edit[3] if edit else "把当前交付写成文本",
@@ -1026,8 +1030,11 @@ async def test_illustration_draft_formats_and_same_turn_targets(conn, env, tmp_p
 
 
 @pytest.mark.asyncio
-async def test_illustration_approved_creation_to_pending_generation(conn, env, monkeypatch, tmp_path):
-    """从空画布开始，经两次写入确认，生成单仍需用户确认，不能借用其他回合的节点。"""
+@pytest.mark.parametrize("ask", [False, True])
+async def test_illustration_approved_creation_to_pending_generation(conn, env, monkeypatch, tmp_path, ask):
+    """默认直接创建和移动，也支持显式逐项询问。两者最终都只得到待确认生成单。"""
+    if ask:
+        set_confirm_writes(conn, True)
     from opendesign_backend.domains.assistant import provider
     from opendesign_backend.domains.generation.order_store import lookup_generation_order
     from opendesign_backend.domains.assistant import turns
@@ -1062,8 +1069,11 @@ async def test_illustration_approved_creation_to_pending_generation(conn, env, m
                       "modelProfiles": [{"model": "seedream", "capability": "image"}]}]})
     agent_id = "od_illustration"
     result = (await _drain(conn, tmp_path, env, "bbcc000000000001", agent_id, "创建并生成插画"))[-1]
-    assert not doc()["nodes"]
-    for i in (1, 2):
+    if ask:
+        assert not doc()["nodes"]
+    else:
+        assert not result.get("pendingConfirm")
+    for i in ((1, 2) if ask else ()):
         assert result["pendingConfirm"]["toolCalls"][0]["id"] == f"art{i}", result
         result = [json.loads(line) async for line in assistant_chat.run_confirm(
             conn, str(tmp_path), env, "c1", f"bbcc00000000000{i+1}", result["sessionId"],
@@ -1309,3 +1319,60 @@ async def test_team_consult_assign_and_pause(conn, env, monkeypatch, tmp_path):
     assert (await submit(8, "assign", "explore_od_visual", "od_visual"))["status"] == "done"
     assert design_runs.latest(conn, scope)["current"] == {"brief": 1, "explore_od_visual": 1}
     assert replies == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("team,outputs", [("od_team_interface", None), ("od_team_brand", ["copy"])])
+async def test_creative_team_from_brief_to_canvas(conn, env, monkeypatch, tmp_path, team, outputs):
+    """自动方向仅限当前任务，交付后仅负责人可按原始简报落图。"""
+    agent_registry.ensure_default_agents(conn, env)
+    cards = design_profiles.resolve(conn, env)
+    plan = design_runs.preview_plan(cards, team)
+    graph = design_runs._graph(cards[team])
+    action = dict(kind="start", value=plan["version"], mode="creative", outputs=outputs)
+    monkeypatch.setattr(assistant_chat, "resolve_assistant_provider", _fake_provider)
+    def build(provider, reserve_request):
+        model.reserve = reserve_request
+        return model
+    monkeypatch.setattr(assistant_chat, "build_model", build)
+    run = None
+    for index in range(len(graph) + 1):
+        turn = f"abda{index:012x}"
+        if run and run["state"] == "done":
+            doc = assistant_chat._read_canvas(conn, env, "c1")
+            call = ToolCallBlock(id="apply", name="canvas.nodes.create", input=json.dumps({
+                "expectedRevision": doc["revision"], "nodes": [{"type": "text", "title": "标题"}]}))
+            model = ScriptModel([[call], _text("已落图")])
+        else:
+            key = run["ready"][0] if run else "brief"
+            draft = _structured_draft(graph, key, '{"summary":"合格","unverified":[],"issues":[]}'
+                                      if key == "review" else "草稿", run)
+            if key == "direction":
+                draft = json.dumps({**json.loads(draft), "questions": [
+                    dict(id="color", label="颜色", options=[dict(id="a", label="青"), dict(id="b", label="蓝")],
+                         recommended=["b"])]})
+            model = ScriptModel([_text(draft)])
+        lines = [json.loads(line) async for line in assistant_chat.run_chat(
+            conn, str(tmp_path), env, "c1", turn, "把标题写到画布" if not index else "推进团队任务",
+            turn_input={"permission_mode": "canvas", "design_action": action}, agent_id=team)]
+        end = lines[-1]
+        assert end["status"] == "done" and not end.get("pendingConfirm"), end
+        scope = (env, "c1", end["sessionId"], team)
+        finished = run and run["state"] == "done"
+        run = design_runs.latest(conn, scope)
+        receipt = design_runs.summary(run)["continueFrom"]
+        if finished:
+            assert not receipt and assistant_chat._read_canvas(conn, env, "c1")["nodes"][0]["title"] == "标题"
+            break
+        assert receipt == {"turnId": turn, "mode": "creative"}
+        assert not assistant_chat._read_canvas(conn, env, "c1")["nodes"]
+        action = dict(kind="advance", runId=run["id"], revision=run["revision"], value=turn, mode="creative")
+    else:
+        pytest.fail("未交付")
+    assert run["decision"]["automatic"] and run["decision"]["answers"] == {"color": ["b"]}
+    assert run["decision"]["directionId"] == "A"
+    if outputs:
+        assert "identity" not in run["current"] and "copy" in run["current"]
+    else:
+        assert run["pageDecision"]["automatic"]
+    assert not conn.execute("SELECT 1 FROM assistant_design_rules").fetchone()

@@ -1,3 +1,4 @@
+import { isCodexModel } from "@/services/api/agent-chat-request";
 import { isCanvasNodeGenerating } from "@/lib/canvas/canvas-node-task-state";
 import { createClientId } from "@/lib/client-id";
 import { useCallback, useRef, type Dispatch, type SetStateAction } from "react";
@@ -157,6 +158,9 @@ export function useCanvasGenerationExecutor({
                         let inputAssets = frozen.assets;
                         const inputSkills = frozen.skills;
                         const sourceNode = inputNodes.find((node) => node.id === nodeId);
+                        if (isCodexModel(sourceNode?.metadata?.model) || isCodexModel(options?.confirmedModelKey)) {
+                            throw new Error("请从图片节点确认 Codex 生图，未提交 API 任务。");
+                        }
                         const pendingSubmissions = nodesRef.current.filter((node) => (node.id === nodeId || node.metadata?.generatedFromNodeId === nodeId) && ["submitting", "unknown"].includes(node.metadata?.generationSubmissionState || ""));
                         if (pendingSubmissions.length) {
                             startGenerationRequest(nodeId, nodeId, nodeId, controller);

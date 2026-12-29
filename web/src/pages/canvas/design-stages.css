@@ -181,3 +181,56 @@
 .design-compare section { background: var(--muted); padding: 10px; border-radius: var(--radius-md); }
 .design-impact select { background: var(--card); color: var(--foreground); margin: 6px; }
 .canvas-team-actions select { background: var(--card); color: var(--foreground); margin: 4px 6px; }
+
+.canvas-team-details > p,
+.canvas-team-details > .design-timeline-step > p { margin: 6px 0; }
+.canvas-team-details > .design-run-controls,
+.design-step-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+}
+.canvas-team-details > .design-run-controls { margin-block: 12px; padding-block: 8px; border-block: 1px solid var(--border); }
+.canvas-team-details > .design-timeline-step { padding: 8px 0 12px 16px; }
+.design-timeline-step::before { top: 16px; box-sizing: border-box; }
+.design-step-heading { min-height: 24px; }
+.design-step-heading strong { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.design-step-heading strong span {
+    font-weight: 400;
+    font-size: 11px;
+    padding: 1px 7px;
+    color: var(--muted-foreground);
+    background: var(--muted);
+    border-radius: 6px;
+}
+.design-step-links {
+    list-style: none;
+    margin: 8px 0;
+    padding: 2px 10px;
+    background: color-mix(in srgb, var(--muted) 50%, transparent);
+    border-radius: var(--radius-md);
+}
+.design-step-links:empty { display: none; }
+.design-step-links li { display: flex; gap: 2px 10px; flex-wrap: wrap; padding: 6px 0; }
+.design-step-links li + li { border-top: 1px solid var(--border); }
+.design-step-links li span:first-child { color: var(--foreground); }
+.design-step-links li span:last-child { flex: 1 1 150px; }
+
+.design-requirements[open] { padding-block: 6px; }
+.design-requirements p { margin: 6px 0 10px; color: var(--muted-foreground); line-height: 1.6; }
+.design-requirements form { display: grid; gap: 8px; }
+.design-requirements button { justify-self: end; }
+.design-stage-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+}
+.design-stage-controls:empty { display: none; }
+.design-stage-controls p { flex-basis: 100%; }
+.design-stage-controls label { display: flex; align-items: center; gap: 8px; margin-right: auto; color: var(--muted-foreground); }
+.design-stage-controls label select { margin: 0; padding: 4px 6px; border: 1px solid var(--border); border-radius: var(--radius-md); }

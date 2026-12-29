@@ -1,5 +1,5 @@
 import { DEFAULT_AGENT_ID, useAssistantSessions } from "./use-assistant-sessions";
-import { buildAssistantApprovals, dismissedApprovalKey, dismissedProposalKey, settledTurnFromStream, type AssistantApproval } from "./canvas-assistant-projection";
+import { groupTurnApprovals, buildAssistantApprovals, dismissedApprovalKey, dismissedProposalKey, settledTurnFromStream, type AssistantApproval } from "./canvas-assistant-projection";
 export { buildAssistantApprovals, dismissedApprovalKey, dismissedProposalKey, type AssistantApproval } from "./canvas-assistant-projection";
 import { Grid } from "antd";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -188,7 +188,7 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
         if (!items.length) return;
         setApprovalQueue(current => {
             const seen = new Set(current.map(item => item.key));
-            return [...current, ...items.filter(item => !seen.has(item.key))];
+            return [...current, ...groupTurnApprovals(items).filter(item => !seen.has(item.key))];
         });
     }, [runFor]);
 
@@ -417,7 +417,7 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
             ?? null;
     }, []);
 
-    const send = useCallback(async (text: string, selectedNodeIds: string[], references: AgentChatReference[] = [], input: { attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[]; permissionMode?: AssistantPermissionMode; agentId?: string; planMode?: boolean; designAction?: DesignAction } = {}): Promise<string | void> => {
+    const send = useCallback(async (text: string, selectedNodeIds: string[], references: AgentChatReference[] = [], input: { attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[]; permissionMode?: AssistantPermissionMode; agentId?: string; selectedModel?: string; planMode?: boolean; designAction?: DesignAction } = {}): Promise<string | void> => {
         let sequenceReceipt: string | undefined;
         const message = text.trim();
         if (!message && !input.attachments?.length) return;
@@ -484,7 +484,7 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
         run.pausedTurnReason = null;
         run.pausedStatusKey = null;
         run.recovery = null;
-        run.lastSent = { text: message, selectedNodeIds: selectedSnapshot, references: referenceSnapshot, attachments, skills, permissionMode, agentId: agentId ?? undefined, planMode: input.planMode, designAction: input.designAction };
+        run.lastSent = { text: message, selectedNodeIds: selectedSnapshot, references: referenceSnapshot, attachments, skills, permissionMode, agentId: agentId ?? undefined, selectedModel: input.selectedModel, planMode: input.planMode, designAction: input.designAction };
         // A new identity per send: Stop names exactly this one, and a retry is a new request.
         const requestId = createClientId();
         run.requestId = requestId;
@@ -498,7 +498,7 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
                 if (persistence.dirty || persistence.status === "error") throw new Error("助手模型还没保存成功，请稍后重试");
             }
             controller.signal.throwIfAborted();
-            const ready = await waitForAssistant(controller.signal);
+            const ready = await waitForAssistant(controller.signal, undefined, 20, !!input.selectedModel);
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;
             setStatus(ready);
             if (!run.historyLoaded && !await loadHistory(targetCanvas)) throw new Error("对话还没读回来，请重新读取后再发送");
@@ -518,16 +518,19 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
                 },
                 onDelta: (delta) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+                    run.lifecycleNotice = null;
                     run.streamed += delta;
                     rerenderIfActive(targetCanvas);
                 },
                 onText: (text) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+                    run.lifecycleNotice = null;
                     run.streamed = text;
                     rerenderIfActive(targetCanvas);
                 },
                 onReasoning: (segments) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+                    run.lifecycleNotice = null;
                     run.reasoning = segments;
                     rerenderIfActive(targetCanvas);
                 },
@@ -564,6 +567,7 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
                         prompt: event.prompt,
                         status: event.status,
                         reply: event.reply,
+                        summaryTruncated: event.summaryTruncated,
                     };
                     const index = run.delegations.findIndex((item) => item.delegationId === event.delegationId);
                     run.delegations = index >= 0
@@ -586,12 +590,13 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
                         supplements: run.supplements,
                     });
                     const turnId = turn.turnId;
-                    if (input.designAction?.kind === "advance" && !turn.error &&
+                    if ((input.designAction?.kind === "advance" || (input.designAction?.kind === "start" && input.designAction.mode === "creative")) && !turn.error &&
                         !turn.cancelled && !turn.change && !turn.proposals.length && !turn.scriptProposals?.length &&
                         !end.pendingQuestion && !end.pendingConfirm) sequenceReceipt = turnId;
                     run.turns = [...run.turns, turn];
                     // 实时回合的待确认提案进入审批队列：弹窗只在这里自动出现。
-                    enqueueApprovals(turnId, end.proposals || [], end.scriptProposals || []);
+                    if (targetCanvas === activeCanvasRef.current && (!end.sessionId || end.sessionId === run.sessionId))
+                        enqueueApprovals(turnId, end.proposals, end.scriptProposals);
                     // 进行中就被用户展开过：结算后把展开状态转到这条回合上，不折回。
                     if (run.reasoningOpen[ASSISTANT_LIVE_TURN_KEY]) run.reasoningOpen[turnId] = true;
                     delete run.reasoningOpen[ASSISTANT_LIVE_TURN_KEY];
@@ -614,7 +619,7 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
                     } else onCanvasChangedRef.current?.(targetCanvas, assistantChangedNodeIds(turn.change));
                     rerenderIfActive(targetCanvas);
                 },
-            }, { signal: controller.signal, selectedNodeIds: selectedSnapshot, references: referenceSnapshot, sessionId: run.sessionId ?? undefined, requestId, attachments, skills, permissionMode, agentId: agentId ?? undefined, planMode: input.planMode, designAction: input.designAction });
+            }, { signal: controller.signal, selectedNodeIds: selectedSnapshot, references: referenceSnapshot, sessionId: run.sessionId ?? undefined, requestId, attachments, skills, permissionMode, agentId: agentId ?? undefined, selectedModel: input.selectedModel, planMode: input.planMode, designAction: input.designAction });
         } catch (streamError) {
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;
             if (controller.signal.aborted && !run.dispatched) {
@@ -707,7 +712,7 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
     const retryLast = useCallback(() => {
         const run = runFor(activeCanvasRef.current);
         if (!run.lastSent || run.dispatched) return;
-        void send(run.lastSent.text, run.lastSent.selectedNodeIds, run.lastSent.references, { attachments: run.lastSent.attachments, skills: run.lastSent.skills, permissionMode: run.lastSent.permissionMode, agentId: run.lastSent.agentId, planMode: run.lastSent.planMode, designAction: run.lastSent.designAction });
+        void send(run.lastSent.text, run.lastSent.selectedNodeIds, run.lastSent.references, { attachments: run.lastSent.attachments, skills: run.lastSent.skills, permissionMode: run.lastSent.permissionMode, agentId: run.lastSent.agentId, selectedModel: run.lastSent.selectedModel, planMode: run.lastSent.planMode, designAction: run.lastSent.designAction });
     }, [runFor, send]);
 
     const dismissError = useCallback(() => {
@@ -752,7 +757,11 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
                 reasoning: run.reasoning,
                 supplements: run.supplements,
             });
-            if (!run.turns.some((item) => item.turnId === turn.turnId)) run.turns = [...run.turns, turn];
+            if (!run.turns.some((item) => item.turnId === turn.turnId)) {
+                run.turns = [...run.turns, turn];
+                if (activeCanvasRef.current === targetCanvas && end.sessionId === run.sessionId)
+                    enqueueApprovals(turn.turnId, end.proposals, end.scriptProposals);
+            }
             if (run.reasoningOpen[ASSISTANT_LIVE_TURN_KEY]) run.reasoningOpen[turn.turnId] = true;
             delete run.reasoningOpen[ASSISTANT_LIVE_TURN_KEY];
             recordDiagnosticEvent({ category: "task", level: turn.error ? "warning" : "info", code: "assistant_turn_settled", reason: turn.errorReason || undefined, message: "助手执行回执已记录", canvasId: targetCanvas, assistantSessionId: end.sessionId || run.sessionId || undefined, assistantTurnId: turn.turnId });
@@ -773,7 +782,7 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
             rerenderIfActive(targetCanvas);
         }
         await loadHistory(targetCanvas);
-    }, [isLiveRun, loadHistory, rerenderIfActive, runFor]);
+    }, [isLiveRun, loadHistory, rerenderIfActive, runFor, enqueueApprovals]);
 
     const { startNewSession, activateSession, deleteSession } = useAssistantSessions({
         namespaceRef, activeCanvasRef, runFor, isLiveRun, loadHistory, rerenderIfActive,

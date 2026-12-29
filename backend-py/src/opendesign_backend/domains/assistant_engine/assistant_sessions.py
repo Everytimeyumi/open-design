@@ -15,7 +15,7 @@ _TITLE_CHARS = 40
 
 # publicDurableTurn 白名单：历史/turn_end 共用，
 # 流式专有键（type/persistence）不进历史投影。
-_PUBLIC_TURN_KEYS = ("permissionMode", "turnId", "requestId", "submissionId", "continuationId",
+_PUBLIC_TURN_KEYS = ("selectedModel", "permissionMode", "turnId", "requestId", "submissionId", "continuationId",
                      "userText", "selectedNodeIds", "attachments", "skills", "references",
                      "supplements", "supplementInputs", "createdAt", "reply", "toolCalls",
                      "change", "proposals", "scriptProposals", "plan", "planMode", "reasoning",

@@ -1,3 +1,5 @@
+import { isCodexModel, type AgentChatRequest } from "./agent-chat-request";
+export type { AgentChatRequest } from "./agent-chat-request";
 // 内置创作助手：浏览器只与同源 Python sidecar 通信，宿主/owner/模型凭据都不进入页面。
 // 三个端点的真实路径都在 /api/assistant/* 下；写错路径会让面板永远拿不到回复。
 import { ApiError, apiBaseURL, http } from "./request";
@@ -231,6 +233,7 @@ export type AssistantPlan = {
 };
 
 export type AgentTurnEnd = {
+    selectedModel?: string;
     /** Backend projection of the source turn's durable intent fence. */
     proposalsInvalidated?: boolean;
     type: "turn_end";
@@ -272,6 +275,7 @@ export type AgentTurnEnd = {
 };
 
 export type AssistantTurn = {
+    selectedModel?: string;
     proposalsInvalidated?: boolean;
     turnId: string;
     continuationId?: string;
@@ -347,6 +351,8 @@ let uiSessionGeneration = 0;
  */
 export function agentAssistantFailureText(reason: string | undefined, fallback = "创作助手暂时不可用，请稍后再试") {
     switch (reason) {
+        case "codex_unavailable":
+            return "Codex 未能完成回复，请检查登录、模型和套餐额度。没有切换到其他渠道。";
         case "skill_instruction_too_large":
             return "所选技能包超出解压上限或不可读取，请检查技能包后重试。";
         case "skill_context_budget_exceeded":
@@ -648,6 +654,7 @@ export type AssistantConfirmRequest = {
 };
 
 export type StreamHandlers = {
+    onConnected?: () => void;
     onSession?: (sessionId: string) => void;
     onDelta?: (delta: string) => void;
     onText?: (text: string) => void;
@@ -702,26 +709,8 @@ function attachmentRequestValue({ resourceId, kind, name, mimeType, bytes, purpo
 export type AssistantSkillSelection = { skillId: string; versionId: string; contentHash: string; skillName?: string; version?: string };
 export type AssistantSupplementInput = { message: string; attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[] };
 
-export type DesignAction = { mode?: "balanced" | "auto"; baseVersion?: number; reason?: string; ownerId?: string; answers?: Record<string, string | string[]>; runId: string; revision: number; kind: "advance" | "acceptSuggestion" | "start" | "consult" | "assign" | "next" | "pause" | "resume" | "requirements" | "choose" | "regenerate" | "redo" | "reject" | "restart" | "cancel" | "reconcile"; remember?: boolean; outputs?: string[]; value: string };
-
-export type AgentChatRequest = {
-    designAction?: DesignAction;
-    permissionMode?: AssistantPermissionMode;
-    /** 本回合由哪个助手应答；缺省是内置导演。 */
-    agentId?: string;
-    /** 本回合只做只读调研与计划，不改动画布。 */
-    planMode?: boolean;
-    signal?: AbortSignal;
-    selectedNodeIds?: string[];
-    /** 当前消息里 @ 引用到的资源；后端逐项校验归属，任何一项非法都整轮拒绝。 */
-    references?: AgentChatReference[];
-    /** 只发当前会话；后端发现它已不是该画布的当前会话会整回合拒绝。 */
-    sessionId?: string;
-    /** 这次发送自己的标识：停止只指向它；同一标识重发不会再执行一次。 */
-    requestId?: string;
-    attachments?: AssistantAttachment[];
-    skills?: AssistantSkillSelection[];
-};
+/** creative 仅用于从新简报发起的连续任务，后续回合携带上次成功回执。 */
+export type DesignAction = { mode?: "balanced" | "auto" | "creative"; baseVersion?: number; reason?: string; ownerId?: string; answers?: Record<string, string | string[]>; runId: string; revision: number; kind: "advance" | "acceptSuggestion" | "start" | "consult" | "assign" | "next" | "pause" | "resume" | "requirements" | "choose" | "regenerate" | "redo" | "reject" | "restart" | "cancel" | "reconcile"; remember?: boolean; outputs?: string[]; value: string };
 
 /** 已收到回合终态的业务失败，不等同于断流后的「执行结果未知」。 */
 export class AgentTurnFailedError extends Error {
@@ -765,6 +754,10 @@ export async function streamAgentChat(
     const body: Record<string, unknown> = { canvasId, message, selectedNodeIds, permissionMode: assistantPermissionMode(request.permissionMode) };
     if (agentId) body.agentId = agentId;
     if (agentId?.startsWith("od_")) body.schemaVersion = 1;
+    if (request.selectedModel) {
+        body.schemaVersion = 2;
+        body.selectedModel = request.selectedModel;
+    }
     if (request.designAction) body.designAction = request.designAction;
     if (planMode) body.planMode = true;
     if (references.length) body.references = references;
@@ -776,12 +769,16 @@ export async function streamAgentChat(
     if (!isDesktopStreamingAvailable()) {
         headers["X-Opendesign-Observer-Mode"] = "detach";
     }
-    const response = await fetch(`${apiBaseURL}/assistant/chat`, {
+    const codex = isCodexModel(request.selectedModel);
+    if (codex) headers["X-Opendesign-Conversation"] = "2";
+    const options: RequestInit = {
         method: "POST",
         headers,
         body: JSON.stringify(body),
         signal,
-    });
+    };
+    const response = codex ? await fetch(`${apiBaseURL}/assistant/codex/chat`, options)
+        : await fetch(`${apiBaseURL}/assistant/chat`, options);
     if (!response.ok || !response.body) {
         const text = await response.text().catch(() => "");
         let reason = `http_${response.status}`;
@@ -802,42 +799,7 @@ export async function streamAgentChat(
     }
 }
 
-/**
- * 把用户对写操作的允许/拒绝回灌给停泊的回复（NDJSON 流，与对话同形）。
- *
- * 必须见到 turn_end 才算结算；decisions 必须覆盖全部待确认调用，否则后端会拒绝。
- */
-export async function streamAgentConfirm(
-    canvasId: string,
-    sessionId: string,
-    decisions: { id: string; confirmed: boolean }[],
-    handlers: StreamHandlers,
-    options: { agentId?: string; signal?: AbortSignal } = {},
-): Promise<void> {
-    const token = await ensureAgentUiSession();
-    options.signal?.throwIfAborted();
-    const response = await fetch(`${apiBaseURL}/assistant/confirm`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Opendesign-Ui-Session": token },
-        body: JSON.stringify({
-            canvasId,
-            sessionId,
-            decisions,
-            ...(options.agentId ? { agentId: options.agentId } : {}),
-        }),
-        signal: options.signal,
-    });
-    if (!response.ok || !response.body) {
-        const text = await response.text().catch(() => "");
-        let reason = `http_${response.status}`;
-        try { reason = JSON.parse(text)?.reason || reason; } catch { /* 非 JSON */ }
-        if (response.status === 403 && uiSession?.token === token) resetAgentUiSession();
-        throw new Error(agentAssistantFailureText(reason, "确认没有送达，请再试一次"));
-    }
-    const result = await readAgentTurnStream(response.body, handlers, options.signal);
-    if (!result.settled) throw new Error(AGENT_STREAM_INCOMPLETE_MESSAGE);
-    if (result.turnEnd?.error) throw new AgentTurnFailedError(result.turnEnd.errorReason);
-}
+export { streamAgentConfirm } from "./agent-assistant-question";
 
 /**
  * 逐行解析 NDJSON 回合流。

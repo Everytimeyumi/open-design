@@ -6,12 +6,13 @@ export async function waitForAssistant(
     signal: AbortSignal,
     readStatus: (options?: { signal?: AbortSignal }) => Promise<AgentHostStatus> = getAgentHostStatus,
     attempts = 20,
+    explicit = false,
 ): Promise<AgentHostStatus> {
     for (let attempt = 0; attempt < attempts; attempt++) {
         signal.throwIfAborted();
         const status = await readStatus({ signal });
         signal.throwIfAborted();
-        if (status.available) return status;
+        if (status.available || (explicit && ["model_not_configured", "credential_missing", "model_protocol_unsupported"].includes(status.reason || ""))) return status;
         if (status.reason !== "host_starting") throw new Error(assistantStatusNotice(status.reason).text);
         await new Promise<void>((resolve, reject) => {
             const abort = () => { clearTimeout(timer); reject(new DOMException("Stopped", "AbortError")); };

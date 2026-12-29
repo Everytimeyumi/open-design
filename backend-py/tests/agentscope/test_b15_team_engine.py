@@ -162,7 +162,8 @@ async def test_two_members_across_restart_with_reply_boundary(length, fill, tmp_
     ends = [e.data for e in events if e.kind == "delegate" and e.data["phase"] == "end"]
     assert len(ends) == 1
     assert ends[0]["memberAgentId"] == analyst.agent_id
-    assert ends[0]["status"] == ("completed" if length == 4000 else "truncated")
+    assert ends[0]["status"] == "completed"
+    assert ends[0]["summaryTruncated"] == (length > 4000)
     assert ends[0]["reply"] == first[:4000]
     assert reviewer.model.calls == 0
     saved = json.loads(json.dumps(engine.dump_state()))

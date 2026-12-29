@@ -1,3 +1,5 @@
+import { buildNodeGenerationContext } from "@/components/canvas/canvas-node-generation";
+import type { ReferenceImage } from "@/types/image";
 import { hydrateBackendGeneratedOutputs } from "@/services/project-asset-sync";
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -5,7 +7,7 @@ import { App } from "antd";
 import { nanoid } from "nanoid";
 import { buildGenerationConfig } from "@/lib/canvas/canvas-project-generation";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
-import { modelCompatibilityError } from "@/lib/model-selection";
+import { defaultImageParamsForModel, modelCompatibilityError } from "@/lib/model-selection";
 
 import { promoteLegacyBatchTableSize } from "@/lib/canvas/canvas-batch-table";
 import { persistCanvasDocument } from "@/services/local-workspace-repository";
@@ -37,6 +39,7 @@ import { useCanvasStoryboard } from "./use-canvas-storyboard";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
 
 type UseCanvasGenerationOrchestrationOptions = {
+    openSeries?: (ids: string[]) => void;
     pageUi: CanvasPageUiStoreHook;
     readOnly?: boolean;
     onEditGenerationInput?: (node: CanvasNodeData) => void;
@@ -60,6 +63,7 @@ type UseCanvasGenerationOrchestrationOptions = {
 };
 
 export function useCanvasGenerationOrchestration({
+    openSeries,
     pageUi,
     readOnly = false,
     onEditGenerationInput,
@@ -190,6 +194,7 @@ export function useCanvasGenerationOrchestration({
         updateScriptRow,
         updateScriptRows,
     } = useCanvasStoryboard({
+        openSeries,
         pageUi,
         projectId,
         addedSkills,
@@ -336,6 +341,34 @@ export function useCanvasGenerationOrchestration({
         },
         [effectiveConfig, handleRetryNode, message, nodesRef, reconcileImageBatchRootNode, setNodes],
     );
+
+    // 助手独立文生图：新建节点并冻结请求所选渠道，不继承当前选区或其他节点的输入。
+    const generateAssistantImage = async (model: string, prompt: string, refs: ReferenceImage[] = []) => {
+        if (readOnly || !projectLoaded || !selectableModelsByCapability(effectiveConfig, "image").includes(model)) {
+            throw new Error("图片模型不可用");
+        }
+        const center = getCanvasCenter();
+        const node: CanvasNodeData = {
+            id: nanoid(), type: CanvasNodeType.Image, title: "助手生图", width: 320, height: 320,
+            position: { x: center.x - 160, y: center.y - 160 },
+            metadata: { status: "idle", prompt, composerContent: prompt, model, count: 1,
+                ...defaultImageParamsForModel(effectiveConfig, model), generationResultPlacement: "replace-node" },
+        };
+        const next = [...nodesRef.current, node];
+        const resolved = buildNodeGenerationContext(node.id, next, connectionsRef.current, prompt, assets).referenceImages;
+        if (resolved.length !== refs.length || resolved.some((item, index) => {
+            const ref = refs[index];
+            return ref.storageKey ? item.storageKey !== ref.storageKey : !ref.dataUrl || item.dataUrl !== ref.dataUrl;
+        })) throw new Error("参考图已变化，请重新确认。");
+        nodesRef.current = next;
+        setNodes(next);
+        pageUi.getState().setSelectedNodeIds(new Set([node.id]));
+        pageUi.getState().setSelectedConnectionId(null);
+        await handleGenerateNode(node.id, "image", prompt, {
+            confirmedModelKey: model,
+            confirmedInputs: { nodes: next, connections: connectionsRef.current, config: effectiveConfig, assets, skills: [] },
+        });
+    };
 
     const generateImageFromTextNode = useCallback(
         (node: CanvasNodeData) => {
@@ -494,6 +527,7 @@ export function useCanvasGenerationOrchestration({
         taskDetailLoading,
         taskDetailError,
         taskDetailLogs,
+        generateAssistantImage,
         handleGenerateNode,
         handleRetryNode,
         cancelCanvasTask,

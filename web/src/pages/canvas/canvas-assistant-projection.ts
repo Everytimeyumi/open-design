@@ -24,6 +24,7 @@ export type AssistantApproval = {
     canvasId: string;
     sessionId: string;
     proposal: AssistantGenerationProposal | AssistantScriptProposal;
+    batch?: AssistantGenerationProposal[];
     alwaysAllowSession?: boolean;
 };
 
@@ -31,7 +32,7 @@ export type AssistantApproval = {
  * 从一回合的提案里挑出还需要用户确认的项。
  *
  * 已处理过、已谢绝、已完成或没有落地目标的提案都不再入队；
- * 顺序与提案顺序一致，用户按出现顺序逐条确认。
+ * 保留提案顺序，实时展示时再按回合汇总。
  */
 export function buildAssistantApprovals(input: {
     canvasId: string;
@@ -99,6 +100,7 @@ export function settledTurnFromStream(end: AgentTurnEnd, input: SettledTurnInput
         planMode: end.planMode ?? input.planMode ?? undefined,
         agentId: end.agentId ?? input.agentId ?? undefined,
         agentName: end.agentName,
+        ...(end.selectedModel ? { selectedModel: end.selectedModel } : {}),
         agentKind: end.agentKind,
         delegations: (end.delegations ?? input.delegations).map((item) => (item.status === "running" ? { ...item, status: "cancelled" as const } : item)),
         userText: input.userText,
@@ -123,4 +125,20 @@ export function settledTurnFromStream(end: AgentTurnEnd, input: SettledTurnInput
         supplementInputs: end.supplementInputs || accepted.map((item) => ({ message: item.text, attachments: item.attachments, skills: item.skills })),
         createdAt: new Date().toISOString(),
     };
+}
+
+/** 只合并同一实时回合的待生成单。保留每张单的快照和幂等键，脚本仍独立处理。 */
+export function groupTurnApprovals(items: AssistantApproval[]): AssistantApproval[] {
+    const result: AssistantApproval[] = [];
+    for (const item of items) {
+        const last = result.at(-1);
+        if (item.kind === "generation" && last?.kind === "generation" &&
+            item.canvasId === last.canvasId && item.sessionId === last.sessionId && item.turnId === last.turnId) {
+            const batch = last.batch ?? [last.proposal as AssistantGenerationProposal];
+            if (!batch.some(p => p.proposalId === item.proposal.proposalId)) {
+                last.batch = [...batch, item.proposal as AssistantGenerationProposal];
+            }
+        } else result.push({ ...item });
+    }
+    return result;
 }

@@ -1,4 +1,4 @@
-"""把经确认的节点草稿拆成最多八项的画布操作。每批独立走原有鉴权、修订与回执。"""
+"""把授权范围内的节点草稿拆成最多八项的画布操作。每批独立走原有鉴权、修订与回执。"""
 from dataclasses import replace
 import hashlib
 import json
@@ -147,7 +147,7 @@ def batch_tool(tool, conn, user_id, session_id, scope, op):
             if existing:
                 reused.extend(item["id"] for item in result["created"])
             created.extend(result["created"])
-            # 本轮经批准的新建结果可立即配置和提案。跨轮复用的旧节点不自动授权。
+            # 本轮成功的新建结果可立即配置和提案。跨轮复用的旧节点不自动授权。
             if not existing:
                 scope.selected = scope.selected.union(item["id"] for item in result["created"])
         return read_result(created)

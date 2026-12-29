@@ -17,6 +17,7 @@ import { findAvailableGenerationGroupPosition, imageGenerationChildPosition, ima
 import { canvasGenerationPromptMetadata } from "@/lib/canvas/canvas-generation-submission";
 import { cancelIncompleteImageBatch, pruneFailedImageBatchChildren } from "@/lib/canvas/canvas-image-batch-retry";
 import { generatedImageDataUrl } from "@/lib/canvas/canvas-generated-image";
+import { editPreference, useCodexDefault } from "@/services/creation-inventory";
 import { buildAngleLabel, buildAnglePrompt, createCanvasNode } from "@/lib/canvas/canvas-project-domain";
 import { resolveCanvasStyleExecution } from "@/lib/canvas/canvas-style-execution";
 import { buildGenerationConfig, buildImageGenerationMetadata, nodeReferenceImage, isGenerationCanceled, runBackendCanvasGenerationTask } from "@/lib/canvas/canvas-project-generation";
@@ -55,7 +56,7 @@ export function buildReversePromptNodePair(node: CanvasNodeData, textModel?: str
     };
     const resultNode: CanvasNodeData = {
         ...createCanvasNode(CanvasNodeType.Text, { x: textNode.position.x + textNode.width + gap + resultSpec.width / 2, y: centerY }, {
-            content: "", generationMode: "text", model: textModel || defaultConfig.textModel,
+            content: "", generationMode: "text", ...(!isVideo && { reverseImagePrompt: true }), model: textModel || defaultConfig.textModel,
             count: 1, composerContent: isVideo ? "参考视频：@视频1\n任务说明：@文本1" : "参考图片：@图片1\n任务说明：@文本1",
         }),
         title: isVideo ? "视频反推提示词结果" : "反推提示词结果",
@@ -159,14 +160,21 @@ export function useCanvasImageTools({
         pageUi.getState().setContextMenu(null);
     }, [pageUi, projectId, effectiveConfig.model, effectiveConfig.textModel, message, setConnections, setNodes]);
 
-    const openPortraitTextureEditor = useCallback((node: CanvasNodeData) => {
+    const defaultImage = useCodexDefault("image");
+    const openImageEditDraft = useCallback((node: CanvasNodeData, tool: "texture" | "enhance" | "angle" = "texture", angle?: CanvasImageAngleParams) => {
         if (node.type !== CanvasNodeType.Image || !node.metadata?.content) {
-            message.warning("图片节点为空，无法调节人物质感");
+            message.warning("图片节点为空，无法编辑");
             return;
         }
         const portraitTextureSettings = { ...DEFAULT_PORTRAIT_TEXTURE_SETTINGS, ...node.metadata?.portraitTexture };
         const child = createPortraitTextureNode(node, nanoid());
-        child.metadata = { ...child.metadata, portraitTexture: portraitTextureSettings };
+        const model = editPreference(tool) || defaultImage || effectiveConfig.imageModel;
+        child.metadata = { ...child.metadata, model, imageEditTool: tool, portraitTexture: tool === "texture" ? portraitTextureSettings : undefined };
+        if (tool !== "texture") {
+            child.title = angle ? buildAngleLabel(angle) : "AI 高清重绘";
+            const prompt = "@图片1 " + (angle ? buildAnglePrompt(angle) : "保持主体、构图、色彩与文字，修复模糊和噪点，增强纹理及细节，避免过度锐化。");
+            child.metadata.prompt = child.metadata.composerContent = prompt;
+        }
         const { setHoveredNodeId, setToolbarNodeId, setSelectedNodeIds, setSelectedConnectionId, setDialogNodeId } = pageUi.getState();
         setHoveredNodeId(null);
         setToolbarNodeId(null);
@@ -175,7 +183,7 @@ export function useCanvasImageTools({
         setSelectedNodeIds(new Set([child.id]));
         setSelectedConnectionId(null);
         setDialogNodeId(child.id);
-    }, [pageUi, projectId, message, setConnections, setNodes]);
+    }, [pageUi, defaultImage, effectiveConfig.imageModel, message, setConnections, setNodes]);
 
     const cropImageNode = useCallback(async (node: CanvasNodeData, crop: CanvasImageCropRect) => {
         const operation = beginMediaOperation();
@@ -269,6 +277,10 @@ export function useCanvasImageTools({
                 { ...effectiveConfig, ...baseGenerationConfig, imageModel: effectiveConfig.imageModel || baseGenerationConfig.imageModel, imageModels: effectiveConfig.imageModels, models: effectiveConfig.models },
                 requestedModel,
             );
+            if (payload.generationConfig?.model && selectedModel !== requestedModel) {
+                message.error("所选局部重绘模型不可用，请重新选择。");
+                return;
+            }
             const modelDefaults = defaultImageParamsForModel(baseGenerationConfig, selectedModel);
             const selectedImageProfile = modelCapabilityConfigFor(baseGenerationConfig, selectedModel).image;
             if (!selectedImageProfile?.references.maskSupported) {
@@ -447,7 +459,8 @@ export function useCanvasImageTools({
         }
     }, [beginMediaOperation, pageUi, projectId, persistMediaNodes, setConnections, setNodes]);
 
-    const generateAngleNode = useCallback(async (node: CanvasNodeData, params: CanvasImageAngleParams) => {
+    const generateAngleNode = useCallback(async (node: CanvasNodeData, params: CanvasImageAngleParams, chooseModel = false) => {
+        if (chooseModel) { setAngleNodeId(null); openImageEditDraft(node, "angle", params); return; }
         const operation = beginMediaOperation();
         if (!operation.isCurrent()) return;
         if (!node.metadata?.content) return;
@@ -499,7 +512,7 @@ export function useCanvasImageTools({
                 setRunningNodeId(null);
             }
         }
-    }, [beginMediaOperation, pageUi, bindGenerationTask, effectiveConfig, finishGenerationRequest, isAiConfigReady, nodesRef, persistMediaNodes, projectId, resolveImageEditStyle, setConnections, setNodes, setRunningNodeId, startGenerationRequest]);
+    }, [openImageEditDraft, beginMediaOperation, pageUi, bindGenerationTask, effectiveConfig, finishGenerationRequest, isAiConfigReady, nodesRef, persistMediaNodes, projectId, resolveImageEditStyle, setConnections, setNodes, setRunningNodeId, startGenerationRequest]);
 
     const generateLightingNode = useCallback((node: CanvasNodeData, options: CanvasImageLightingOptions, prompt: string) => {
         if (!node.metadata?.content) return;
@@ -514,13 +527,13 @@ export function useCanvasImageTools({
         setNodes((current) => [...current, {
             id: childId, type: CanvasNodeType.Image, title, position: { x: node.position.x + node.width + 96, y: node.position.y },
             width: imageSpec.width, height: imageSpec.height,
-            metadata: { prompt, status: NODE_STATUS_IDLE, generationMode: "image", ...generationMetadata },
+            metadata: { prompt, status: NODE_STATUS_IDLE, generationMode: "image", ...generationMetadata, imageEditTool: "lighting", model: editPreference("lighting") || defaultImage || effectiveConfig.imageModel },
         }]);
         setConnections((current) => [...current, { id: nanoid(), fromNodeId: node.id, toNodeId: childId }]);
         pageUi.getState().setSelectedNodeIds(new Set([childId]));
         pageUi.getState().setSelectedConnectionId(null);
         pageUi.getState().setDialogNodeId(childId);
-    }, [pageUi, projectId, effectiveConfig, setConnections, setLightingNodeId, setNodes]);
+    }, [defaultImage, pageUi, projectId, effectiveConfig, setConnections, setLightingNodeId, setNodes]);
 
     const generateEmotionNode = useCallback(async (node: CanvasNodeData, payload: CanvasImageEmotionPayload) => {
         const operation = beginMediaOperation();
@@ -528,7 +541,7 @@ export function useCanvasImageTools({
         if (!node.metadata?.content) return;
         const baseConfig = buildGenerationConfig(effectiveConfig, node, "image");
         const providerSize = emotionGenerationSize(payload.editRegion);
-        const generationConfig = { ...baseConfig, count: "1", size: providerSize, quality: !baseConfig.quality || baseConfig.quality === "auto" ? "high" : baseConfig.quality };
+        const generationConfig = { ...baseConfig, model: payload.model || baseConfig.model, count: "1", size: providerSize, quality: !baseConfig.quality || baseConfig.quality === "auto" ? "high" : baseConfig.quality };
         if (!isAiConfigReady(generationConfig, generationConfig.model)) { navigateToSettings({ continueCreation: true }); return; }
         if (!supportsReferenceImages(generationConfig, generationConfig.model)) {
             message.error(REFERENCE_UNSUPPORTED_MESSAGE);
@@ -586,7 +599,7 @@ export function useCanvasImageTools({
 
     return {
         clearDeletedImageNodes, angleNodeId, lightingNodeId, emotionNodeId, annotationNodeId,
-        createImageReversePromptNodes, openPortraitTextureEditor, cropImageNode, cropNodeId,
+        createImageReversePromptNodes, openPortraitTextureEditor: openImageEditDraft, cropImageNode, cropNodeId,
         generateAngleNode, generateLightingNode, maskEditImageNode, maskEditNodeId, saveAnnotatedImageNode,
         setAngleNodeId, setLightingNodeId, generateEmotionNode, setEmotionNodeId, setAnnotationNodeId,
         setCropNodeId, setMaskEditNodeId, setUpscaleNodeId, splitImageNode, upscaleImageNode, upscaleNodeId,

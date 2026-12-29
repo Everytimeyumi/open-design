@@ -159,7 +159,13 @@ export function MentionMenu({ members = [], activeMember, onMember, anchor, conn
                     {members.map(member => <button type="button" key={member.key}
                         className={"canvas-resource-mention-item" + (member.key === activeMember ? " is-active" : "")}
                         onMouseDown={event => event.preventDefault()}
-                        onClick={() => onMember?.(member)}>{member.label}</button>)}
+                        title={member.label} aria-label={member.label} onClick={() => onMember?.(member)}>
+                        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-xs text-muted-foreground" aria-hidden="true">{member.label.slice(0, 1)}</span>
+                        <span className="min-w-0 py-1 text-xs leading-5">
+                            <span className="block truncate font-medium">{member.label.split(" · ")[0]}</span>
+                            <span className="block truncate text-muted-foreground">{member.label.split(" · ").slice(1).join(" · ")}</span>
+                        </span>
+                    </button>)}
                 </section>}
                 {query ? (
                     (visibleReferences.length > 0 || !members.length) && <MentionReferenceList references={visibleReferences} activeReferenceId={activeReferenceId} onSelect={selectReference} />
@@ -257,7 +263,7 @@ function MentionReferenceList({ references, activeReferenceId, onSelect }: { ref
     ));
 }
 
-function ReferencePreview({ reference }: { reference: CanvasResourceReference }) {
+export function ReferencePreview({ reference }: { reference: CanvasResourceReference }) {
     const [visible, setVisible] = useState(false);
     const previewRef = useRef<HTMLSpanElement>(null);
     const references = useMemo(() => [reference], [reference]);

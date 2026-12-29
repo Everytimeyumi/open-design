@@ -43,6 +43,7 @@ import {
 } from "@/types/canvas";
 
 type UseCanvasStoryboardOptions = {
+    openSeries?: (ids: string[]) => void;
     pageUi: CanvasPageUiStoreHook;
     projectId: string;
     addedSkills: Skill[];
@@ -61,6 +62,7 @@ const NODE_STATUS_SUCCESS = "success" as const;
 const NODE_STATUS_ERROR = "error" as const;
 
 export function useCanvasStoryboard({
+    openSeries,
     pageUi,
     projectId,
     addedSkills,
@@ -362,21 +364,26 @@ export function useCanvasStoryboard({
         if (!scriptNode || !rows.length) return;
         const missing = rows.filter((row) => !(row.imageGenerationPrompt || row.plotDescription).trim());
         if (missing.length) return message.warning(`有 ${missing.length} 个镜头缺少画面描述或图片提示词`);
-        const imageModel = buildGenerationConfig(effectiveConfig, undefined, "image").model;
-        if (!isAiConfigReady(effectiveConfig, imageModel)) {
-            navigateToSettings({ continueCreation: true });
-            return;
-        }
         const activeNodeIds = activeGenerationBatchNodeIds(scriptNode, "storyboard_image");
         const targetRows = rows.filter((row) => {
             const imageNode = row.imageNodeId ? nodesRef.current.find((node) => node.id === row.imageNodeId && node.type === CanvasNodeType.Image) : undefined;
             return !imageNode?.metadata?.content && (!imageNode || !activeNodeIds.has(imageNode.id));
         });
         if (!targetRows.length) return message.info("所选分镜图已生成或正在生成");
+        if (openSeries && targetRows.length > 1) {
+            const targets = ensureScriptImageNodes(nodeId, targetRows.map(row => row.id));
+            openSeries(targets.map(t => t.node.id));
+            return;
+        }
+        const imageModel = buildGenerationConfig(effectiveConfig, undefined, "image").model;
+        if (!isAiConfigReady(effectiveConfig, imageModel)) {
+            navigateToSettings({ continueCreation: true });
+            return;
+        }
         if (!await confirmGenerationSubmission(targetRows.length, imageModel, "图片生成")) return;
         const targets = ensureScriptImageNodes(nodeId, targetRows.map((row) => row.id));
         if (enqueueGenerationBatch(nodeId, "storyboard_image", targets.map((target) => ({ rowId: target.row.id, nodeId: target.node.id })))) message.success("分镜图已加入生成队列");
-    }, [connectionsRef, effectiveConfig, enqueueGenerationBatch, ensureScriptImageNodes, confirmGenerationSubmission, isAiConfigReady, message, nodesRef]);
+    }, [openSeries, connectionsRef, effectiveConfig, enqueueGenerationBatch, ensureScriptImageNodes, confirmGenerationSubmission, isAiConfigReady, message, nodesRef]);
 
     const createScriptVideoNodes = useCallback((nodeId: string, silent = false, rowIds?: string[]) => {
         const scriptNode = nodesRef.current.find((node) => node.id === nodeId && node.type === CanvasNodeType.Script);

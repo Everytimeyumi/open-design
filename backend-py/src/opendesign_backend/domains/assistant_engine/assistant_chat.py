@@ -130,23 +130,32 @@ def _agent_identity(agent):
     return "\n".join(lines)
 
 
+_SERIES_GUIDE = (
+    "涉及多张图片或分镜时，先区分自由探索和需要连续的系列。探索不同方向时不要默认固定人物或场景。"
+    "系列按任务列出要固定的角色、商品、场景、风格或设计规范，以及可以变化的维度。"
+    "逐项说明应复用的已确认素材和缺少的定稿图。缺少主角或环境依据时先建议建立参考图，不能把相似提示词当作已锁定形象。"
+    "有权连线时仅按用户授权将适用的参考图连到对应图片草稿。提醒用户可在系列创作中核对引用、选择先做样片或全部生成。"
+    "样片未经用户审核不得继续。只读、计划模式和岗位权限始终优先。"
+)
+
+
 def system_prompt_for_turn(canvas_id, permission_mode="canvas", selected_node_ids=(),
                            agent=None, members=(), role="leader", plan_mode=False):
     context = {"currentCanvasId": canvas_id, "permissionMode": permission_mode,
                "selectedNodeIds": list(selected_node_ids or [])}
     if role == "member" and agent is not None and agent.handoff_only:
-        return "\n".join([_agent_identity(agent), "仅根据负责人交接的资料完成本团队任务，不读取画布、不调用工具、不申请生成。"])
+        return "\n".join([_agent_identity(agent), _SERIES_GUIDE, "仅根据负责人交接的资料完成本团队任务，不读取画布、不调用工具、不申请生成。"])
     if agent is not None and agent.design_version:
         from .design_scope import STORYBOARD, WRITES
         editable = (permission_mode == "canvas" and agent.tool_mode == "edit" and not plan_mode
                     and bool(set(agent.tool_ids) & WRITES))
         rule = "本轮只读，不得修改画布、准备提案或提交生成。"
         if editable:
-            rule = "先读取修订，操作后回读。"
+            rule = "先读取修订，操作后回读。按要求直接完成草稿、排版和配置，不逐步询问。可逆的创作细节采用合理默认值并说明。"
             if STORYBOARD.intersection(agent.tool_ids):
                 rule += "分镜只写脚本正文，每次最多八行。先说明提示词联动，已绑定的媒体必须同时选中，保留手动修改。"
             if "canvas.nodes.create" in agent.tool_ids:
-                rule += ("可新建文本与图片草稿节点，也可新建视频和音频草稿。用 prompt 写正文或生成提示词，不能把草稿称为生成结果。经确认在本轮新建的节点也属于选区。"
+                rule += ("可新建文本与图片草稿节点，也可新建视频和音频草稿。用 prompt 写正文或生成提示词，不能把草稿称为生成结果。本轮新建的节点也属于选区。"
                          if "canvas.node.configure" in agent.tool_ids or "canvas.generation.propose" in agent.tool_ids else "可新建文本节点，用 prompt 传正文。")
             if "canvas.edge.create" in agent.tool_ids:
                 rule += "只可连接已选中的文本或媒体节点。"
@@ -159,12 +168,12 @@ def system_prompt_for_turn(canvas_id, permission_mode="canvas", selected_node_id
             if "canvas.node.configure" in agent.tool_ids:
                 rule += "可修改选中媒体的标题、提示词和草稿参数，不能直接提交生成。"
             if "canvas.generation.propose" in agent.tool_ids:
-                rule += "仅为选中的已配置节点准备提案，不能直接生成。"
+                rule += "用户要求生成时，完成全部编辑后直接为选中或本轮新建的已配置节点准备提案。同模型同类型尽量合为一单，最多八个节点。仅在界面一次确认，不再口头索要批准，不能直接生成。"
             else:
                 rule += "不得提案或提交生成。"
         if not agent.tool_ids:
             rule = "仅提供咨询，本轮没有业务工具。"
-        return "\n".join(["你是 openDesign 的" + agent.name, rule,
+        return "\n".join(["你是 openDesign 的" + agent.name, rule, _SERIES_GUIDE,
                           "先区分咨询、方案、编辑、生成和评审。仅在缺口影响方向、成本或不可逆操作时集中提问。",
                           "区分用户提供的事实、观察与假设。说明设计对应的受众、使用场景、尺寸和交付位置。",
                           "草稿、待确认、已提交、已有成功回执和未验证结果分开说明。确认方向不批准写入或生成。",
@@ -175,7 +184,7 @@ def system_prompt_for_turn(canvas_id, permission_mode="canvas", selected_node_id
                           ("【计划模式】仅调研和列出编号步骤，逐项说明目标、涉及的节点与素材、"
                            "预计影响和待确认项。不要执行修改或声称已生成。"
                            if plan_mode else ""), rule])
-    base = (SYSTEM_PROMPT + "\n\n本轮上下文（由宿主提供，优先于历史中的画布猜测）：\n"
+    base = (SYSTEM_PROMPT + "\n" + _SERIES_GUIDE + "\n\n本轮上下文（由宿主提供，优先于历史中的画布猜测）：\n"
             + json.dumps(context, ensure_ascii=False)
             + "\n调用画布工具时，canvasId 必须使用 currentCanvasId；"
               "不要使用 main、default、canvas-1 或历史画布 ID。用户未明确要求时，只操作当前画布。")
@@ -185,7 +194,7 @@ def system_prompt_for_turn(canvas_id, permission_mode="canvas", selected_node_id
                      if agent is None or agent.tool_mode == "read" or permission_mode == "read-only" or plan_mode
                      else "\n你按分配到的工具工作；修改画布/文件或执行命令前必须经过用户确认，"
                           "不能绕过确认；生成方案由团队领导汇总提出。canvasId 必须使用 currentCanvasId。")
-        prompt = (MEMBER_SYSTEM_PROMPT + "\n\n" + identity
+        prompt = (MEMBER_SYSTEM_PROMPT + "\n" + _SERIES_GUIDE + "\n\n" + identity
                   + "\n\n本轮上下文：\n" + json.dumps(context, ensure_ascii=False) + tool_rule)
         return prompt + ("\n\n" + _PLAN_MODE_PROMPT if plan_mode else "")
     if agent is None or agent.kind == "director":
@@ -414,6 +423,8 @@ class _Projector:
                     self.delegations.append(row)
                 row["status"] = data.get("status") or "error"
                 row["reply"] = data.get("reply") or ""
+                if data.get("summaryTruncated"):
+                    row["summaryTruncated"] = True
             yield {"type": "delegation", "phase": phase, **data}
 
     def turn_end(self, status="done", error=None, error_reason=None, change=None, outputs=None,
@@ -466,7 +477,7 @@ def _merge_turn_proposals(turn_id, proj):
 
 _DONE = object()
 _CANCELLED = object()
-STAGE_TIMEOUT_SECONDS = 90
+STAGE_TIMEOUT_SECONDS = 300
 
 
 async def _start_drive(engine, message, turn_id, resume=None, confirm=None, timeout=None, observe=None, transform=None):
@@ -600,13 +611,16 @@ def _construct_engine(conn, data_dir, user_id, canvas_id, session_id, turn_id, a
                             storyboard=storyboard)
         from dataclasses import replace
         agent = replace(agent, tool_ids=tuple(t for t in agent.tool_ids if t == "builtin:AskUser" or (t in registry.ops and scope.visible(registry.ops[t]))))
-        confirm_writes = True
     tools = _agent_tool_specs(registry, conn, data_dir, user_id, session_id, turn_id, scope, guard,
                               agent, mode=mode, plan_mode=plan_mode,
                               allow_generation=allow_generation, allow_proposals=allow_proposals,
                               allow_ask=stage_limits is None)
     if agent.design_version:
-        # 内置工具和提案还会受本次执行方式约束。提示只引用最终交给执行器的工具。
+        # 仅放行设计范围内的草稿，保留写工具串行语义与其他工具的权限检查。
+        from .design_scope import WRITES
+        if not confirm_writes and not members:
+            tools = [replace(t, direct_draft=True) if t.name in WRITES and not t.external else t for t in tools]
+        confirm_writes = True
         agent = replace(agent, tool_ids=tuple("builtin:AskUser" if t.name == "AskUser" else t.name for t in tools))
     prompt = system_prompt_for_turn(canvas_id, mode, selected_node_ids,
                                     agent=agent, members=members, plan_mode=plan_mode)
@@ -754,10 +768,14 @@ async def run_chat(conn, data_dir, user_id, canvas_id, turn_id, message, session
     local_decision = (agent.design_version and agent.team_member_ids and not plan_mode
                       and isinstance(action, dict) and action.get("kind") in ("cancel", "reject", "reconcile", "pause", "resume", "requirements", "acceptSuggestion"))
     provider, reason = None, ""
-    if not local_decision:
+    choice = inp.get("selected_model", "")
+    codex = choice.startswith("codex:") and "::" not in choice
+    if choice and not codex:
+        provider, reason = resolve_model_provider(data_dir, choice)
+    elif not local_decision and not codex:
         provider, reason = (resolve_model_provider(data_dir, agent.model_key)
                             if agent.design_version and agent.model_key else resolve_assistant_provider(data_dir))
-    if provider is None and not local_decision:
+    if provider is None and not local_decision and not choice:
         proj = _Projector(session_id, turn_id, request_id, permission_mode=mode,
                           agent_id=agent.agent_id, agent_name=agent.name, agent_kind=agent.kind,
                           plan_mode=plan_mode)
@@ -808,6 +826,8 @@ async def run_chat(conn, data_dir, user_id, canvas_id, turn_id, message, session
             kwargs["tool_calls"] = logs
         _merge_turn_proposals(turn_id, proj)
         payload = proj.turn_end(**kwargs)
+        if choice:
+            payload["selectedModel"] = choice
         assistant_agent_state.record_turn(conn, session_id, user_id, canvas_id, turn_id, payload,
                                           request_id=request_id)
         return _line(payload, sort_keys=True)
@@ -836,6 +856,36 @@ async def run_chat(conn, data_dir, user_id, canvas_id, turn_id, message, session
     try:
         stage = None
         executor = agent
+        if choice:
+            from ..codex.conversation import CodexConversation, with_history
+            history = assistant_agent_state.list_turns(conn, session_id)
+            if codex:
+                engine = CodexConversation(conn, user_id, canvas_id, session_id, turn_id, agent,
+                                           choice[6:], inp.get("selected_node_ids") or [])
+                engine_registry.register(turn_id, engine, session_id, request_id=request_id)
+                engine_registry.register_live(turn_id, proj, session_id)
+                queue, task = await _start_drive(engine, with_history(history, agent.agent_id, message),
+                                                 turn_id, timeout=480)
+                yield _line({"type": "session", "sessionId": session_id, "turnId": turn_id})
+                try:
+                    async for event in _pump(queue, task):
+                        for payload in proj.project(event):
+                            yield _line(payload)
+                except Exception:
+                    proj.text = ""
+                    yield finish(status="unanswered", error="Codex 未完成，请检查账号、额度和模型。未切换渠道。",
+                                 error_reason="codex_unavailable")
+                    return
+                finally:
+                    if not task.done():
+                        task.cancel()
+                        await asyncio.gather(task, return_exceptions=True)
+                yield finish(status="unanswered" if proj.cancelled else "done")
+                return
+            if provider is None:
+                yield finish(status="failed", error="选定的模型已不可用，请重新选择。", error_reason=reason)
+                return
+            message = with_history(history, agent.agent_id, message, for_api=True)
         if agent.design_version and agent.team_member_ids and plan_mode:
             # 计划只由负责人答复，不触发旧团队委派或复用交付阶段上下文。
             members = []
@@ -880,7 +930,7 @@ async def run_chat(conn, data_dir, user_id, canvas_id, turn_id, message, session
             allow_proposals=allow_proposals,
             selected_node_ids=inp.get("selected_node_ids") or (),
             stage_limits=agent.design_limits if stage and stage.key else None, storyboard=snapshot.get("storyboard", False),
-            design_run_id=stage.run["id"] if stage else None, vision_provider=selected, stage=stage)
+            design_run_id=stage.run["id"] if stage else None, vision_provider=provider if choice else selected, stage=stage)
         if stage:
             try:
                 stage.begin(budget)
@@ -1011,6 +1061,7 @@ async def run_resume(conn, data_dir, user_id, canvas_id, turn_id, session_id, re
                      expected_resume=None):
     """加载 parked AgentState/reply_id，回填外部工具结果并续跑同一 reply。"""
     permission_mode = "canvas"
+    choice = None
     provider, reason = None, ""
     registry = None
     state_blob = reply_id = parked = None
@@ -1036,6 +1087,8 @@ async def run_resume(conn, data_dir, user_id, canvas_id, turn_id, session_id, re
         _merge_turn_proposals(turn_id, proj)
         payload = proj.turn_end(**kwargs)
         payload["continuationId"] = turn_id
+        if choice:
+            payload["selectedModel"] = choice
         assistant_agent_state.record_turn(conn, session_id, user_id, canvas_id, turn_id, payload,
                                           request_id=request_id)
         return _line(payload, sort_keys=True)
@@ -1083,7 +1136,14 @@ async def run_resume(conn, data_dir, user_id, canvas_id, turn_id, session_id, re
             yield finish(status="unanswered", error="继续状态已失效，请查看历史后手动继续",
                          error_reason="continuation_invalidated")
             return
-        provider, reason = resolve_assistant_provider(data_dir)
+        # 自动继续只能沿用源提案所属的单人对话模型。旧回合仍按旧配置解析。
+        source = conn.execute(
+            "SELECT r.payload_json FROM assistant_continuations c JOIN assistant_turn_records r "
+            "ON r.turn_id=c.source_turn_id AND r.session_id=c.session_id AND r.user_id=c.user_id "
+            "WHERE c.turn_id=? AND c.session_id=? AND c.user_id=? AND c.canvas_id=?",
+            (turn_id, session_id, user_id, canvas_id)).fetchone()
+        choice = json.loads(source[0]).get("selectedModel") if source else None
+        provider, reason = (resolve_model_provider(data_dir, choice) if choice else resolve_assistant_provider(data_dir))
         if provider is None or state_blob is None or not reply_id or not parked:
             yield finish(status="unanswered", error="助手模型未配置或继续状态缺失",
                          error_reason=reason or "model_not_configured")
@@ -1269,6 +1329,8 @@ async def run_confirm(conn, data_dir, user_id, canvas_id, turn_id, session_id, d
     members = []
     state_saved = False
 
+    choice = None
+
     def finish(**kwargs):
         from . import assistant_outputs
         row = assistant_turns._row(conn, turn_id)
@@ -1289,6 +1351,8 @@ async def run_confirm(conn, data_dir, user_id, canvas_id, turn_id, session_id, d
             kwargs["tool_calls"] = logs
         _merge_turn_proposals(turn_id, proj)
         payload = proj.turn_end(**kwargs)
+        if choice:
+            payload["selectedModel"] = choice
         assistant_agent_state.record_turn(conn, session_id, user_id, canvas_id, turn_id, payload,
                                           request_id=request_id)
         return _line(payload, sort_keys=True)
@@ -1340,8 +1404,12 @@ async def run_confirm(conn, data_dir, user_id, canvas_id, turn_id, session_id, d
             yield _line(proj.turn_end(status="failed", error="确认结果与待确认操作不一致",
                                       error_reason="confirm_mismatch"), sort_keys=True)
             return
-        provider, reason = (resolve_model_provider(data_dir, agent.model_key)
-                            if agent.design_version and agent.model_key else resolve_assistant_provider(data_dir))
+        choice = meta.get("selectedModel") if meta.get("agentId") == agent.agent_id else None
+        if choice:
+            provider, reason = resolve_model_provider(data_dir, choice)
+        else:
+            provider, reason = (resolve_model_provider(data_dir, agent.model_key)
+                                if agent.design_version and agent.model_key else resolve_assistant_provider(data_dir))
         if provider is None:
             yield _line(proj.turn_end(status="failed", error="助手模型未配置", error_reason=reason),
                         sort_keys=True)
@@ -1377,7 +1445,8 @@ async def run_confirm(conn, data_dir, user_id, canvas_id, turn_id, session_id, d
             mode, plan_mode, state_blob, None, provider, guard,
             confirm_writes=True, allow_generation=allow_generation,
             allow_proposals=allow_proposals, design_run_id=snapshot.get("designRunId") if agent.design_version else None,
-            storyboard=snapshot.get("storyboard", False) if agent.design_version else False, stage=delivery)
+            storyboard=snapshot.get("storyboard", False) if agent.design_version else False, stage=delivery,
+            vision_provider=provider if choice else None)
         if delivery:
             try:
                 delivery.begin(budget)
@@ -1444,6 +1513,8 @@ async def run_answer(conn, data_dir, user_id, canvas_id, turn_id, session_id, an
     members = []
     state_saved = False
 
+    choice = None
+
     def finish(**kwargs):
         from . import assistant_outputs
         row = assistant_turns._row(conn, turn_id)
@@ -1464,6 +1535,8 @@ async def run_answer(conn, data_dir, user_id, canvas_id, turn_id, session_id, an
             kwargs["tool_calls"] = logs
         _merge_turn_proposals(turn_id, proj)
         payload = proj.turn_end(**kwargs)
+        if choice:
+            payload["selectedModel"] = choice
         assistant_agent_state.record_turn(conn, session_id, user_id, canvas_id, turn_id, payload,
                                           request_id=request_id)
         return _line(payload, sort_keys=True)
@@ -1517,8 +1590,12 @@ async def run_answer(conn, data_dir, user_id, canvas_id, turn_id, session_id, an
                 yield _line(proj.turn_end(status="failed", error=str(err),
                                           error_reason="answer_mismatch"), sort_keys=True)
                 return
-        provider, reason = (resolve_model_provider(data_dir, agent.model_key)
-                            if agent.design_version and agent.model_key else resolve_assistant_provider(data_dir))
+        choice = meta.get("selectedModel") if meta.get("agentId") == agent.agent_id else None
+        if choice:
+            provider, reason = resolve_model_provider(data_dir, choice)
+        else:
+            provider, reason = (resolve_model_provider(data_dir, agent.model_key)
+                                if agent.design_version and agent.model_key else resolve_assistant_provider(data_dir))
         if provider is None:
             yield _line(proj.turn_end(status="failed", error="助手模型未配置", error_reason=reason),
                         sort_keys=True)
@@ -1555,7 +1632,8 @@ async def run_answer(conn, data_dir, user_id, canvas_id, turn_id, session_id, an
             mode, plan_mode, state_blob, None, provider, guard,
             confirm_writes=confirm_writes, allow_generation=allow_generation,
             allow_proposals=allow_proposals, design_run_id=snapshot["designRunId"] if agent.design_version else None,
-            storyboard=snapshot["storyboard"] if agent.design_version else False, stage=delivery)
+            storyboard=snapshot["storyboard"] if agent.design_version else False, stage=delivery,
+            vision_provider=provider if choice else None)
         if delivery:
             try:
                 delivery.begin(budget)

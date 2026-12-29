@@ -1,0 +1,52 @@
+.canvas-resume-activity {
+    flex: 0 1 auto;
+    min-height: 54px;
+    max-height: min(38vh, 360px);
+    margin: 4px 14px 10px;
+    padding: 10px 6px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border-top: 1px solid var(--border);
+}
+.canvas-activity {
+    display: grid;
+    gap: 8px;
+    text-align: left;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+}
+.canvas-activity button {
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    border: 0;
+    padding: 0;
+}
+.canvas-activity-line, .canvas-activity-toggle, .canvas-activity li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.canvas-activity-line { color: var(--foreground); font-size: 13px; min-height: 22px; }
+.canvas-activity-line:has([role=alert]) { color: var(--destructive); align-items: flex-start; }
+.canvas-activity-line svg { flex: none; margin-top: 3px; }
+.canvas-activity-line time { color: var(--muted-foreground); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: auto; }
+.canvas-activity-grid { display: grid; grid-template-columns: repeat(4, 3px); gap: 1px; flex: none; }
+.canvas-activity-grid i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: .26; animation: assistant-grid-sweep 1.65s ease-in-out infinite; }
+.canvas-activity-toggle, .canvas-activity-check { justify-self: start; cursor: pointer; }
+.canvas-activity-toggle[aria-expanded=true] svg { transform: rotate(180deg); }
+.canvas-activity ol { display: grid; gap: 5px; margin: 0; padding: 0 0 0 4px; }
+.canvas-activity-tip { display: flex; gap: 12px; align-items: baseline; }
+.canvas-activity-tip span { animation: assistant-tip-enter 220ms ease-out; }
+.canvas-activity-tip button, .canvas-activity-check { flex: none; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.canvas-activity button:hover { color: var(--foreground); }
+@keyframes assistant-grid-sweep {
+    0%, 75%, 100% { opacity: .18; }
+    35% { opacity: .95; }
+}
+@keyframes assistant-tip-enter { from { opacity: 0; transform: translateY(2px); } }
+@media (prefers-reduced-motion: reduce) {
+    .canvas-activity-grid i, .canvas-activity-tip span { animation: none; opacity: .75; }
+}

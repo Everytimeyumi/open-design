@@ -68,7 +68,15 @@ def parse(raw):
     if not isinstance(plan_mode, bool):
         raise AdmissionError(400, "planMode 无效")
     raw_agent = body.get("agentId")
-    if "schemaVersion" in body and (type(body["schemaVersion"]) is not int
+    selected = body.get("selectedModel")
+    if "selectedModel" in body:
+        # v2 必须带明确连接。旧服务拒绝该版本，防止忽略新字段后调用全局默认。
+        if (type(body.get("schemaVersion")) is not int or body["schemaVersion"] != 2 or not raw_agent
+                or not isinstance(selected, str) or len(selected) > 384
+                or not (re.fullmatch(r"codex:[a-zA-Z0-9_-][a-zA-Z0-9._/-]{0,119}", selected)
+                        or re.fullmatch(r"[^:\s]+::[^\s]+", selected))):
+            raise AdmissionError(400, "请选择有效的模型与渠道")
+    elif "schemaVersion" in body and (type(body["schemaVersion"]) is not int
                                     or body["schemaVersion"] != 1 or not raw_agent):
         raise AdmissionError(400, "新协议必须明确指定助手与版本")
     agent_id = BUILTIN_DIRECTOR_ID if raw_agent is None or raw_agent == "" else raw_agent
@@ -76,7 +84,7 @@ def parse(raw):
         raise AdmissionError(400, "助手标识无效")
     agent_id = agent_id.strip()
     validate_attachments(attachments)
-    return {"canvasId": canvas_id, "message": message,
+    return {**({"selectedModel": selected} if selected else {}), "canvasId": canvas_id, "message": message,
             "permissionMode": assistant_turns.mode(permission_mode), "planMode": plan_mode,
             "agentId": agent_id, **({"designAction": body["designAction"]} if "designAction" in body else {}),
             "sessionId": (body.get("sessionId") or "").strip(),
@@ -302,6 +310,7 @@ def turn_input(payload, references):
     技能 pin 进回合记录（撤销/重放的身份比对要用），附件随回合带上供上下文渲染。
     """
     return {"permission_mode": payload["permissionMode"],
+            **({"selected_model": payload["selectedModel"]} if payload.get("selectedModel") else {}),
             **({"design_action": payload["designAction"]} if "designAction" in payload else {}),
             "plan_mode": bool(payload.get("planMode")),
             "selected_node_ids": payload.get("selectedNodeIds") or [],

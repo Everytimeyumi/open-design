@@ -73,7 +73,11 @@ test("a new message disables generation until authoritative history expires old 
         stream.enqueue(new TextEncoder().encode(JSON.stringify({ type: "turn_end", ...fresh, sessionId: "s1" }) + "\n")); stream.close(); stream = null;
         await page.getByText("方案fresh", { exact: true }).waitFor();
         expect(await generate.nth(0).isDisabled()).toBe(true);
-        expect(await generate.nth(2).isDisabled()).toBe(true);
+        // 实时回合仅在输入区显示统一确认卡，历史两张仍在对话中。三个入口都必须禁用。
+        const confirm = page.getByRole("dialog", { name: "确认生成" }).getByRole("button", { name: "确认生成" });
+        expect(await generate.count()).toBe(2);
+        expect(await generate.nth(1).isDisabled()).toBe(true);
+        expect(await confirm.isDisabled()).toBe(true);
         // The history request is held after turn_end to exercise the validity readback gap.
         for (let i = 0; i < 100 && !historyReads.length; i++) await new Promise(resolve => setTimeout(resolve, 10));
         expect(historyReads.length).toBe(1);
@@ -84,8 +88,12 @@ test("a new message disables generation until authoritative history expires old 
         expect(historyReads.length).toBe(2); historyReads.shift()!();
         await page.getByRole("button", { name: "停止", exact: true }).waitFor({ state: "hidden" });
         expect(await generate.nth(0).isDisabled()).toBe(true);
+        expect(await confirm.isDisabled()).toBe(true);
         holdHistory = false; historyReads.shift()!();
         await page.getByText("已失效，请让助手重新提出生成方案。", { exact: true }).nth(1).waitFor();
+        expect(await generate.count()).toBe(0);
+        expect(await confirm.isEnabled()).toBe(true);
+        await page.getByRole("dialog", { name: "确认生成" }).getByRole("button", { name: /^取\s*消$/ }).click();
         expect(await generate.count()).toBe(1);
         expect(await generate.isEnabled()).toBe(true);
         expect(chats).toBe(1); expect(taskSubmissions).toBe(0);

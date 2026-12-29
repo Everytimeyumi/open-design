@@ -367,9 +367,9 @@ export function appendAssistantDraft(draft: string, prompt: string) {
 }
 
 export const ASSISTANT_STARTER_PROMPTS = [
-    "给品牌海报提两个设计方向",
-    "精简选中的文本标题",
-    "梳理邀请成员的异常状态",
+    "为春日咖啡节生成一张海报",
+    "把故事拆成六个分镜",
+    "整理选中节点的布局",
     "检查方案与简报有哪些差异",
 ];
 
@@ -391,6 +391,13 @@ const ASSISTANT_TOOL_ACTIVITY: Record<string, [string, string]> = {
     canvas_generation_propose: ["正在准备生成方案。", "已准备生成方案"],
     skill_script_run: ["正在准备技能脚本。", "已完成技能脚本操作"],
 };
+
+/** 仅使用已知工具的成功回执，不将模型参数或工具输出拼进进度栏。 */
+export function completedToolLabel(event: AgentLifecycleEvent) {
+    const key = event.toolName?.replaceAll(".", "_");
+    return event.phase === "tool_end" && event.success === true && key && Object.hasOwn(ASSISTANT_TOOL_ACTIVITY, key)
+        ? ASSISTANT_TOOL_ACTIVITY[key][1] : undefined;
+}
 
 /** 只显示官方活动和已核对的操作回执，不把工具完成等同于创作质量验收。 */
 export function assistantLifecycleText(event: Pick<AgentLifecycleEvent, "phase" | "toolName" | "success" | "stage" | "saved" | "total"> | string | null | undefined): string | null {

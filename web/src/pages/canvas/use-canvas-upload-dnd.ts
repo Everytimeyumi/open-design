@@ -103,7 +103,7 @@ export function useCanvasUploadDnd({
     const fileDragDepthRef = useRef(0);
     const [fileDropActive, setFileDropActive] = useState(false);
 
-    const handleUploadFiles = useCallback(async (files: File[]) => {
+    const handleUploadFiles = useCallback(async (files: File[], standalone = false) => {
         const guard = createOwnedCanvasUploadGuard({
             lifetime,
             canvasId,
@@ -111,7 +111,7 @@ export function useCanvasUploadDnd({
             mounted: () => mountedRef.current,
         });
         const current = () => guard.alive();
-        const uploadTarget = uploadTargetRef.current;
+        const uploadTarget = standalone ? null : uploadTargetRef.current;
         const supportedFiles = files.filter((file) => uploadTarget?.referenceToNodeId
             ? uploadNodeType(file) === CanvasNodeType.Image
             : Boolean(resolveScriptOrUploadNodeType(file, uploadNodeType(file))));

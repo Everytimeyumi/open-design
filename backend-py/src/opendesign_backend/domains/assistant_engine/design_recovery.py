@@ -12,6 +12,41 @@ def unwrap(text):
     return re.sub(r"(?<=\})\s*```\s*$", "", text)
 
 
+_CLOSING = re.compile(r"\s*[}\]]")
+
+
+def normalize_draft(text):
+    """只移除完整 JSON 对象的展示包装与字符串外的尾逗号，不改动正文或推断字段。"""
+    if len(text) > 64000:
+        return text
+    match = re.fullmatch(r"(?:以下是|这是)?(?:交接数据|草稿|JSON|结果)[：:]\s*(.+)", text.strip(), re.S | re.I)
+    raw = unwrap(match[1]) if match else text
+    if not raw.strip().startswith("{") or not raw.strip().endswith("}"):
+        return text
+    # 跳过字符串内部的转义引号和标点。
+    quoted = escaped = False
+    parts = []
+    previous = ""
+    for index, char in enumerate(raw):
+        if not quoted and char == "," and previous not in "{[," and _CLOSING.match(raw, index + 1):
+            continue
+        if not char.isspace():
+            previous = char
+        parts.append(char)
+        if escaped:
+            escaped = False
+        elif char == '"':
+            quoted = not quoted
+        elif quoted and char == "\\":
+            escaped = True
+    candidate = "".join(parts)
+    try:
+        json.loads(candidate)
+    except (ValueError, RecursionError):
+        return text
+    return candidate
+
+
 def truncated(text):
     if not text.lstrip().startswith("{"):
         return False
@@ -65,6 +100,11 @@ async def collect(stream, stage, model_factory, nodes, assets):
     if stopped:
         return
     draft = unwrap("".join(chunks))
+    if stage.key != "review":
+        normalized = normalize_draft(draft)
+        if normalized != draft:
+            stage.recovery = "repair"
+            draft = normalized
     stage.draft = draft
     repaired = close_brief(stage, draft, nodes, assets)
     if repaired:
@@ -92,6 +132,8 @@ async def collect(stream, stage, model_factory, nodes, assets):
         prompt += "仅按原评审修正格式，保留原问题、级别和证据。不得编造或删除问题。"
     answer = unwrap(await reply_without_tools(model_factory(), prompt, json.dumps(payload, ensure_ascii=False)))
     candidate = draft + answer if cut else answer
+    if stage.key != "review":
+        candidate = normalize_draft(candidate)
     if cut and format_error(stage, candidate, nodes, assets):
         # 有的模型会返回完整对象，仍须通过同一份契约。
         candidate = answer

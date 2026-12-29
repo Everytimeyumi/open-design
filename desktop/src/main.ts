@@ -421,7 +421,7 @@ async function createWindow(): Promise<void> {
   mainWindow.setBounds(rect);
   mainWindow.once("ready-to-show", () => mainWindow?.show());
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (isAllowedSkillMarketURL(url)) void shell.openExternal(url);
+    if (url === "https://auth.openai.com/codex/device" || isAllowedSkillMarketURL(url)) void shell.openExternal(url);
     return { action: "deny" };
   });
   await mainWindow.loadURL(SHELL_URL);

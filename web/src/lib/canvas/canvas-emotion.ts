@@ -177,13 +177,13 @@ export function clampAxis(value: number): CanvasEmotionPreset["intimacy"] {
     return Math.max(-2, Math.min(2, Math.round(value))) as CanvasEmotionPreset["intimacy"];
 }
 
-export function buildEmotionPrompt(params: CanvasEmotionParams, editRegion: CanvasEmotionEditRegion) {
+export function buildEmotionPrompt(params: CanvasEmotionParams, editRegion: CanvasEmotionEditRegion, single = false) {
     const preset = canvasEmotionPresets.find((item) => item.id === params.presetId) || findEmotionPreset(params.intimacy, params.arousal);
     const targetRegion = describeEmotionTarget(params.faceBox, editRegion);
     return [
         `仅修改第一张输入图中“${params.characterName}”脸部的表情，其他像素保持源图一致。`,
         `目标情绪：${preset.label}；表情要求：${preset.prompt}。情绪强度通过眉眼、嘴角和脸颊的肌肉张力表达，不要通过夸大嘴巴或重绘整张脸表达。`,
-        "第一张输入图是唯一编辑目标，第二张输入图仅用于核对同一人物身份，不得复制第二张图的构图、背景或光线。",
+        single ? "以输入图中的人物为身份参考。" : "第一张输入图是唯一编辑目标，第二张输入图仅用于核对同一人物身份，不得复制第二张图的构图、背景或光线。",
         targetRegion,
         "如果第一张输入图中出现其他人脸，其他人脸全部视为不可编辑背景；只允许修改目标人脸框及其邻近表情区域。",
         "只改变眉眼开合、眼角、嘴角、脸颊和口腔内部的表情细节；保持眼睛大小与方向、嘴裂宽度、牙齿数量大小排列、嘴唇厚度、下巴轮廓和脸型自然且与原图一致。",

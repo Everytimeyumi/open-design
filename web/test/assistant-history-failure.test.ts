@@ -89,7 +89,14 @@ test("C05: malformed history is distinguished from genuine zero turns", async ()
     response = {};
     await expect(getAssistantHistory("a")).rejects.toThrow();
     response = { sessionId: "s1", turns: [], pausedTurnReason: "turn_model_frozen" };
-    expect(await getAssistantHistory("a")).toEqual({ sessionId: "s1", turns: [], active: undefined, plan: null, pausedTurnReason: "turn_model_frozen", pendingQuestion: null });
+    expect(await getAssistantHistory("a")).toEqual({ sessionId: "s1", turns: [], active: undefined, plan: null, pausedTurnReason: "turn_model_frozen", pendingQuestion: null, pendingConfirm: null });
+});
+test("重新核对时保留当前会话尚未处理的确认请求", async () => {
+    const pendingConfirm = { replyId: "reply-2", toolCalls: [{ id: "write", name: "canvas.nodes.create" }] };
+    response = { sessionId: "s1", turns: [], pendingConfirm };
+    const result = await getAssistantHistory("a");
+    expect(result.pendingQuestion).toBeNull();
+    expect(result.pendingConfirm).toEqual(pendingConfirm);
 });
 test("status, read, and mutation endpoints hit canonical /assistant/* routes with matching timeout budgets", async () => {
     expect(ASSISTANT_STATUS_TIMEOUT_MS).toBe(25_000);

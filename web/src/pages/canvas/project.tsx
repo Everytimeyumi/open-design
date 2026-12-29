@@ -1,3 +1,7 @@
+import { SeriesProvider } from "./creation-series";
+import { captureDraft, type Destination } from "./series-output";
+import { useCanvasOwnerLifetime } from "./canvas-owner-epoch";
+import { ImageCreationProvider } from "@/components/creation-image-dialog";
 import { App, Button } from "antd";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
@@ -393,7 +397,15 @@ function InfiniteCanvasPage() {
     });
 
     const editGenerationInputRef = useRef<((node: CanvasNodeData) => void) | undefined>(undefined);
+    const [seriesRequest, requestSeries] = useState<{ ids: string[]; project: string }>();
+    const seriesDisabled = readOnly || !!versions.preview || !internalAssistantEnabled ||
+        assistant.selectedAgent?.toolMode === "read" || assistant.permissionMode === "read-only" ||
+        !!(assistant.selectedAgent?.designInfo && !assistant.selectedAgent.toolIds.includes("canvas.generation.propose"));
+    const { lifetime, userScope } = useCanvasOwnerLifetime(projectId);
+    const canWrite = useRef(false);
+    canWrite.current = !readOnly && !versions.preview && projectLoaded;
     const generation = useCanvasGenerationOrchestration({
+        openSeries: seriesDisabled ? undefined : ids => requestSeries({ ids, project: projectId }),
         pageUi,
         readOnly,
         onEditGenerationInput: (target) => editGenerationInputRef.current?.(target),
@@ -545,9 +557,20 @@ function InfiniteCanvasPage() {
             </main>
         );
     if (!projectLoaded) return <CanvasRefreshShell />;
+    const epoch = lifetime.capture(projectId, userScope);
+    const destination: Destination = {
+        nodesRef, setNodes, locate: locateAssistantNodes,
+        view: () => JSON.stringify([viewportRef.current, [...selectedNodeIdsRef.current]]),
+        writable: () => canWrite.current && lifetime.matches(epoch, projectId),
+    };
 
     return (
-        <>
+        <SeriesProvider key={JSON.stringify([projectId, userScope])} projectId={projectId} nodes={nodes} connections={connections}
+            dest={destination} actor={assistant.agentId} selected={selectedNodeIds} disabled={seriesDisabled}
+            request={seriesRequest?.project === projectId ? seriesRequest : undefined}>
+        <ImageCreationProvider capture={(id, model, refs) => captureDraft(destination, id, model, refs)} key={projectId} canvasId={projectId} disabled={readOnly || !!versions.preview}
+            insert={files => uploads.handleUploadFiles(files, true)} submit={generation.generateAssistantImage}
+            manage={() => navigate("/settings?section=channels")}>
             {projectMenu.deletingCanvas ? (
                 <CanvasDeleteConfirmation
                     title="删除画布？"
@@ -759,6 +782,7 @@ function InfiniteCanvasPage() {
                 </CanvasOverlayLayerProvider>
                 {rightPanel === "assistant" && !focusMode && !versions.preview ? (
                     <CanvasAssistantSidebar
+                        onCodexInsert={files => uploads.handleUploadFiles(files, true)}
                         proposalFeedback={assistantProposalFeedback}
                         runningProposalIds={runningProposalIds}
                         assistant={assistant}
@@ -788,6 +812,7 @@ function InfiniteCanvasPage() {
                     onInstantiate={workflowInstances.add}
                 />
             </main>
-        </>
+        </ImageCreationProvider>
+        </SeriesProvider>
     );
 }

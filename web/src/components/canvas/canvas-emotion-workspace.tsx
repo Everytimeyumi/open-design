@@ -1,3 +1,9 @@
+import { CreationModelSelect } from "@/components/creation-model-select";
+import { useNodeImageTask } from "@/components/creation-image-dialog";
+import { currentEditModel } from "@/services/creation-inventory";
+import { isCodexModel } from "@/lib/creation-models";
+import { useEffectiveConfig } from "@/stores/use-config-store";
+import { compositeEmotionImage } from "@/lib/canvas/canvas-emotion";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
@@ -31,6 +37,10 @@ type CanvasEmotionWorkspaceProps = {
 };
 
 export function CanvasEmotionWorkspace({ node, viewport, containerRef, dragOffset, isDragging = false, onClose, onConfirm }: CanvasEmotionWorkspaceProps) {
+    const task = useNodeImageTask();
+    const config = useEffectiveConfig();
+    const [model, choose] = useState(() => currentEditModel("emotion") || config.imageModel);
+    const codex = isCodexModel(model);
     const dataUrl = node.metadata?.content || "";
     const [status, setStatus] = useState<WorkspaceStatus>("detecting");
     const [faces, setFaces] = useState<CanvasFaceBox[]>([]);
@@ -98,8 +108,16 @@ export function CanvasEmotionWorkspace({ node, viewport, containerRef, dragOffse
         try {
             const artifacts = await buildEmotionImageArtifacts(dataUrl, character.faceBox, imageSize.width, imageSize.height);
             const params = { presetId: preset.id, intimacy: preset.intimacy, arousal: preset.arousal, characterName: character.name, faceBox: character.faceBox };
+            if (codex) {
+                if (!task || task.busy || task.png || task.reply) throw new Error("请先处理已有的 Codex 任务或检查画布权限。");
+                await task.generate(model, buildEmotionPrompt(params, artifacts.editRegion, true), node.id,
+                    { id: node.id, name: "face.png", type: "image/png", dataUrl: artifacts.sourceDataUrl },
+                    (_, result) => compositeEmotionImage(dataUrl, result, artifacts.editRegion, character.faceBox));
+                setStatus("editing");
+                return;
+            }
             onConfirm({
-                ...params,
+                model, ...params,
                 label: preset.label,
                 prompt: buildEmotionPrompt(params, artifacts.editRegion),
                 sourceDataUrl: artifacts.sourceDataUrl,
@@ -141,7 +159,13 @@ export function CanvasEmotionWorkspace({ node, viewport, containerRef, dragOffse
             <SelectionToolbar node={node} viewport={viewport} containerRef={containerRef} status={status} faceCount={faces.length} error={error} onManualSelect={beginManualSelection} onClose={onClose} />
             <AnimatePresence>
                 {activeCharacter && (status === "editing" || status === "generating") ? (
-                    <CanvasNodePanelOverlay node={node} viewport={viewport} containerRef={containerRef} panelWidth={580} panelHeight={303} dragOffset={dragOffset} isDragging={isDragging}>
+                    <CanvasNodePanelOverlay node={node} viewport={viewport} containerRef={containerRef} panelWidth={580} panelHeight={355} dragOffset={dragOffset} isDragging={isDragging}>
+                        <div className="rounded-xl bg-background p-2 text-xs text-foreground shadow-lg" onPointerDown={e => e.stopPropagation()}>
+                            <CreationModelSelect tool="emotion" kind="image" compact value={model} onChange={choose} disabled={status === "generating"}
+                                requirements={{ capability: "image", input: { imageCount: 1, textCount: 1, audioCount: 0, videoCount: 0, characterCount: 0 } }} />
+                            {codex ? "实验 · 发送头部裁图，本地合成人脸 · 使用套餐" : "API · 发送两张参考图，可能产生费用"}
+                            {task?.nodeId === node.id && <div>{task.result}{task.actions}</div>}
+                        </div>
                         <Suspense fallback={null}>
                             <CanvasNodeEmotionPanel
                                 dataUrl={dataUrl}

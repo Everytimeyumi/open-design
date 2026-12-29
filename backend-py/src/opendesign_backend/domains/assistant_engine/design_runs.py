@@ -252,6 +252,17 @@ def record(conn, scope, run, key, owner, text, *, usage=None, authority=None):
         if run.get("revisionSource", {}).get("stage") == key and not run.get("invalidDraft"):
             run.pop("revisionSource")
         run["versions"][key] = run["current"][key] = version
+        if (usage and usage.get("sequence") == "creative" and usage["status"] == "done"
+                and key in ("direction", "page") and run.get("structured", {}).get(key) == version):
+            from .design_choices import recommended_draft
+            decision = recommended_draft(key, checked, version)
+            if decision:
+                if key == "direction" and run.get("plannedOutputs"):
+                    _select_outputs(run, run["plannedOutputs"], run["snapshot"][scope[3]].get("stageEdits", {}))
+                    decision["outputs"] = run["plannedOutputs"]
+                run["decision" if key == "direction" else "pageDecision"] = decision
+                run.setdefault("decisions", []).append({**decision, "gate": key, "kind": "recommend",
+                                                       "eventId": usage["turnId"]})
         return _save(conn, scope, run)
 
 
@@ -458,7 +469,12 @@ def redo(conn, scope, run, key, *, regenerate=False, base_version=None, reason="
 
 def can_continue(run, mode, source):
     """首次由用户显式开启。后续仅承接本次连续执行的最后一个成功回执，拒绝跨版本续跑。"""
-    if (mode not in ("balanced", "auto") or run["state"] != "ready" or not run["ready"]
+    # 自动创作只接受这条链的上次回执。交付后负责人可再处理一次原简报，不能循环落图。
+    creative = mode == "creative" and bool(source)
+    delivery = (creative and run["state"] == "done" and "delivery" in run["current"]
+                and (run.get("usage") or [{}])[-1].get("stage") == "delivery")
+    if ((not creative and mode not in ("balanced", "auto"))
+            or (not delivery and (run["state"] != "ready" or not run["ready"]))
             or run.get("attempt") is not None or run.get("gate") or run.get("manualPause")
             or run.get("cancelled") or run.get("invalidDraft") or run.get("rejected")
             or run.get("repair") or run.get("regenerating") or run.get("revisionSource")):
@@ -549,6 +565,8 @@ class StageTurn:
         self.sequence = None
         if isinstance(action, dict) and action.get("kind") == "start":
             run = _start_plan(conn, scope, turn_id, action)
+            if action.get("mode") == "creative":
+                self.sequence = "creative"
             action = None
         if run and run.get("manualPause") and action is None:
             raise ValueError("团队已暂停，请先恢复协作")
@@ -711,7 +729,7 @@ class StageTurn:
                     for k in refs if k in self.run["current"]}
         if not self.key:
             previous["delivery"] = content(self.conn, self.scope, self.run, "delivery")
-        notes = json.dumps({"依赖草稿": previous, "用户方向决定": self.run.get("decision"), "页面决定": self.run.get("pageDecision")}, ensure_ascii=False)
+        notes = json.dumps({"依赖草稿": previous, "设计方向": self.run.get("decision"), "页面决定": self.run.get("pageDecision")}, ensure_ascii=False)
         source = self.run.get("revisionSource")
         if source and source["stage"] == self.key:
             original = content(self.conn, self.scope, {**self.run, "current": {self.key: source["version"]}}, self.key)
@@ -723,6 +741,15 @@ class StageTurn:
         if len(notes) > 60000:
             raise ValueError("依赖内容超过单次交接上限，请缩短草稿后重试")
         task = stage["task"] if self.key else "根据用户要求处理已交付方案，保留未指定内容"
+        if self.sequence == "creative":
+            task += " 本任务按推荐方案自动起草。方向按推荐顺序排列，首项为首选，选项提供 recommended。代表页按推荐稿继续。自动选择仅是本次草稿，绝非用户批准或事实。"
+            if not self.key:
+                from . import assistant_agent_state
+                original = next((t.get("userText") for t in assistant_agent_state.list_turns(self.conn, self.scope[2])
+                                 if t.get("turnId") == self.run["id"]), None)
+                if not original:
+                    raise ValueError("无法核对原始简报，已停止自动落图")
+                task += " 依据原始简报和本次交付范围完成画布草稿，要求生成时准备提案。仅咨询或只要方案时不要写入。原始简报：" + json.dumps(original, ensure_ascii=False)
         if self.run.get("decisions"):
             last = self.run["decisions"][-1]
             if last["kind"] == "reject" and self.key == last["gate"]:
@@ -865,7 +892,7 @@ class StageTurn:
         self.run = record(self.conn, self.scope, self.run, self.key, owner, reply, usage=usage, authority=(nodes, assets))
         issue = self.run.get("invalidDraft")
         if issue:
-            reason = "回复被截断" if issue["truncated"] else "草稿格式不符合要求"
+            reason = "回复被截断" if issue["truncated"] else "暂时无法整理创作方案"
             return "团队已暂停，" + reason + "。请在下方查看处理方式。"
         if self.key == "review":
             report = self.run["review"]

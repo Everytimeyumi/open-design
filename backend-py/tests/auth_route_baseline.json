@@ -932,6 +932,11 @@
     },
     {
       "method": "POST",
+      "path": "/api/assistant/codex/{action}",
+      "subject": "desktop"
+    },
+    {
+      "method": "POST",
       "path": "/api/assistant/continuations",
       "subject": "desktop"
     },
