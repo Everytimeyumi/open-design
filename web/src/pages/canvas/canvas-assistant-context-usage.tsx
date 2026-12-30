@@ -123,7 +123,6 @@ export function CanvasAssistantContextUsage({ canvasId, sessionId, agentId, refr
                         transform="rotate(-90 8 8)"
                     />
                 ) : null}
-                <circle cx="8" cy="8" r="2" className="canvas-assistant-usage-ring-dot" />
             </svg>
         </button>
     );

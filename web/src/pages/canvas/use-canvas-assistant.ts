@@ -518,16 +518,19 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
                 },
                 onDelta: (delta) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+                    run.lifecycleNotice = null;
                     run.streamed += delta;
                     rerenderIfActive(targetCanvas);
                 },
                 onText: (text) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+                    run.lifecycleNotice = null;
                     run.streamed = text;
                     rerenderIfActive(targetCanvas);
                 },
                 onReasoning: (segments) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+                    run.lifecycleNotice = null;
                     run.reasoning = segments;
                     rerenderIfActive(targetCanvas);
                 },
@@ -564,6 +567,7 @@ export function useCanvasAssistant({ canvasId, onCanvasChanged }: Options) {
                         prompt: event.prompt,
                         status: event.status,
                         reply: event.reply,
+                        summaryTruncated: event.summaryTruncated,
                     };
                     const index = run.delegations.findIndex((item) => item.delegationId === event.delegationId);
                     run.delegations = index >= 0

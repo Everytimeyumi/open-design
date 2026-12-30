@@ -9,6 +9,7 @@ import { batchSourceRestriction, buildBatchConnectionCreateRequest, hasBatchConn
 import { batchReferenceHandleAtY } from "@/lib/canvas/canvas-batch-table";
 import { connectedNodeCenterFromEdgeDrop } from "@/lib/canvas/canvas-connected-node-placement";
 import { canvasConnectionError } from "@/lib/canvas/canvas-connection-policy";
+import { currentEditModel } from "@/services/creation-inventory";
 import { attachNodeToStoryboardRow, createCanvasNode, getConnectionTargetAnchor, isHiddenBatchChild, normalizeConnection, storyboardHandleAtY, storyboardPromptTemplateMetadata, storyboardRowFromHandle } from "@/lib/canvas/canvas-project-domain";
 import { createCanvasDrawingFromImage } from "@/lib/canvas/canvas-drawing-storage";
 import type { CanvasDrawingEngine } from "@/lib/canvas/canvas-drawing-engine";
@@ -419,6 +420,10 @@ export function useCanvasConnectionController({
             : batchSourceNodeIds.length
               ? pending.position
               : connectedNodeCenterFromEdgeDrop(pending.position, spec, pending.connection.handleType);
+        if (metadata && nodeType === CanvasNodeType.Image && sourceNode?.type === CanvasNodeType.Image) {
+            metadata.imageEditTool = "reference";
+            metadata.model = currentEditModel("reference") || metadata.model;
+        }
         const newNode = createCanvasNode(nodeType, position, metadata);
         if (storyboardRow) newNode.title = `镜头 ${storyboardRow.shotNumber} · 视频`;
         if (batchSourceNodeIds.length && nodeType === CanvasNodeType.Drawing) {

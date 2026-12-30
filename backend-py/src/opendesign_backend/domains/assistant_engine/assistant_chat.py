@@ -130,12 +130,21 @@ def _agent_identity(agent):
     return "\n".join(lines)
 
 
+_SERIES_GUIDE = (
+    "涉及多张图片或分镜时，先区分自由探索和需要连续的系列。探索不同方向时不要默认固定人物或场景。"
+    "系列按任务列出要固定的角色、商品、场景、风格或设计规范，以及可以变化的维度。"
+    "逐项说明应复用的已确认素材和缺少的定稿图。缺少主角或环境依据时先建议建立参考图，不能把相似提示词当作已锁定形象。"
+    "有权连线时仅按用户授权将适用的参考图连到对应图片草稿。提醒用户可在系列创作中核对引用、选择先做样片或全部生成。"
+    "样片未经用户审核不得继续。只读、计划模式和岗位权限始终优先。"
+)
+
+
 def system_prompt_for_turn(canvas_id, permission_mode="canvas", selected_node_ids=(),
                            agent=None, members=(), role="leader", plan_mode=False):
     context = {"currentCanvasId": canvas_id, "permissionMode": permission_mode,
                "selectedNodeIds": list(selected_node_ids or [])}
     if role == "member" and agent is not None and agent.handoff_only:
-        return "\n".join([_agent_identity(agent), "仅根据负责人交接的资料完成本团队任务，不读取画布、不调用工具、不申请生成。"])
+        return "\n".join([_agent_identity(agent), _SERIES_GUIDE, "仅根据负责人交接的资料完成本团队任务，不读取画布、不调用工具、不申请生成。"])
     if agent is not None and agent.design_version:
         from .design_scope import STORYBOARD, WRITES
         editable = (permission_mode == "canvas" and agent.tool_mode == "edit" and not plan_mode
@@ -164,7 +173,7 @@ def system_prompt_for_turn(canvas_id, permission_mode="canvas", selected_node_id
                 rule += "不得提案或提交生成。"
         if not agent.tool_ids:
             rule = "仅提供咨询，本轮没有业务工具。"
-        return "\n".join(["你是 openDesign 的" + agent.name, rule,
+        return "\n".join(["你是 openDesign 的" + agent.name, rule, _SERIES_GUIDE,
                           "先区分咨询、方案、编辑、生成和评审。仅在缺口影响方向、成本或不可逆操作时集中提问。",
                           "区分用户提供的事实、观察与假设。说明设计对应的受众、使用场景、尺寸和交付位置。",
                           "草稿、待确认、已提交、已有成功回执和未验证结果分开说明。确认方向不批准写入或生成。",
@@ -175,7 +184,7 @@ def system_prompt_for_turn(canvas_id, permission_mode="canvas", selected_node_id
                           ("【计划模式】仅调研和列出编号步骤，逐项说明目标、涉及的节点与素材、"
                            "预计影响和待确认项。不要执行修改或声称已生成。"
                            if plan_mode else ""), rule])
-    base = (SYSTEM_PROMPT + "\n\n本轮上下文（由宿主提供，优先于历史中的画布猜测）：\n"
+    base = (SYSTEM_PROMPT + "\n" + _SERIES_GUIDE + "\n\n本轮上下文（由宿主提供，优先于历史中的画布猜测）：\n"
             + json.dumps(context, ensure_ascii=False)
             + "\n调用画布工具时，canvasId 必须使用 currentCanvasId；"
               "不要使用 main、default、canvas-1 或历史画布 ID。用户未明确要求时，只操作当前画布。")
@@ -185,7 +194,7 @@ def system_prompt_for_turn(canvas_id, permission_mode="canvas", selected_node_id
                      if agent is None or agent.tool_mode == "read" or permission_mode == "read-only" or plan_mode
                      else "\n你按分配到的工具工作；修改画布/文件或执行命令前必须经过用户确认，"
                           "不能绕过确认；生成方案由团队领导汇总提出。canvasId 必须使用 currentCanvasId。")
-        prompt = (MEMBER_SYSTEM_PROMPT + "\n\n" + identity
+        prompt = (MEMBER_SYSTEM_PROMPT + "\n" + _SERIES_GUIDE + "\n\n" + identity
                   + "\n\n本轮上下文：\n" + json.dumps(context, ensure_ascii=False) + tool_rule)
         return prompt + ("\n\n" + _PLAN_MODE_PROMPT if plan_mode else "")
     if agent is None or agent.kind == "director":
@@ -414,6 +423,8 @@ class _Projector:
                     self.delegations.append(row)
                 row["status"] = data.get("status") or "error"
                 row["reply"] = data.get("reply") or ""
+                if data.get("summaryTruncated"):
+                    row["summaryTruncated"] = True
             yield {"type": "delegation", "phase": phase, **data}
 
     def turn_end(self, status="done", error=None, error_reason=None, change=None, outputs=None,
@@ -466,7 +477,7 @@ def _merge_turn_proposals(turn_id, proj):
 
 _DONE = object()
 _CANCELLED = object()
-STAGE_TIMEOUT_SECONDS = 90
+STAGE_TIMEOUT_SECONDS = 300
 
 
 async def _start_drive(engine, message, turn_id, resume=None, confirm=None, timeout=None, observe=None, transform=None):

@@ -53,10 +53,10 @@ export function DesignStages({ query, sequence, onTurn, actionHost, assistant, d
     if (streaming) return <div className="canvas-team-status" role="status">团队正在处理，请稍候…</div>;
     if (query.isError) return <Button size="small" onClick={() => void query.refetch()}>重新读取团队阶段</Button>;
     if (query.isLoading) return <div className="canvas-team-status" role="status">正在读取团队进度…</div>;
-    if (!run) return <p className="canvas-assistant-meta mx-4 mb-2">发送简报开始团队设计，每次发言推进一个阶段。</p>;
+    if (!run) return sequence.automatic ? null : <p className="canvas-assistant-meta mx-4 mb-2">发送简报开始团队设计，每次发言推进一个阶段。</p>;
     const { cancelled, pending, totals, blocked, page, issue, stages, next, failed, finished,
         last, interrupted, title, exhausted, canChoose } = designStageView(run);
-    const continuous = next && run.canStartSequence && sequence.mode !== "step"
+    const continuous = next && !(last?.status === "timeout" && last.stage === next.key) && run.canStartSequence && sequence.mode !== "step"
         && (sequence.mode !== "balanced" || run.canStartBalanced !== false);
     const busy = cancelled || !!pending?.active || disabled || streaming || sessionBusy || query.isFetching;
     const scopeKey = JSON.stringify([run.runId, run.revision, selection]);
@@ -97,7 +97,7 @@ export function DesignStages({ query, sequence, onTurn, actionHost, assistant, d
     const hasAction = !cancelled && (pending ? !pending.active :
         !!(run.manualPause || next || canChoose || issue || needsReview || run.review?.error || run.review?.repeated || (exhausted && run.state !== "done")));
     return (
-        <section className="canvas-team-status" key={run.runId + ":" + run.revision} aria-label="团队进度">
+        <section className="canvas-team-status" key={run.runId} aria-label="团队进度">
             <details className="canvas-team-details" ref={detailRef}>
                 <summary>
                     <span className="canvas-team-heading">
@@ -119,14 +119,16 @@ export function DesignStages({ query, sequence, onTurn, actionHost, assistant, d
                 )}
                 {run.decision && <p className="break-words">{run.decision.automatic ? "推荐方向" : "本次方向"} v{run.decision.version} · {run.decision.choice}</p>}
                 {run.pageDecision && <p className="break-words">代表页面 v{run.pageDecision.version} · {run.pageDecision.choice}</p>}
-                {cancelled ? <p>历史草稿与已执行的操作仍保留。请新建对话开始下一项任务。</p> : (
-                    <Popconfirm title="确定取消本次团队任务？" description="将停止后续阶段，未执行提案失效，已有画布操作会保留。"
-                        okText="取消任务" cancelText="保留任务" onConfirm={() => act("cancel", "", "取消团队任务")}>
-                        <Button size="small" disabled={busy}>取消团队任务</Button>
-                    </Popconfirm>
-                )}
-                {!!nodes.length && <Button size="small" onClick={() => onLocate(nodes)}>定位本版交付 · {nodes.length} 个节点</Button>}
-                {query.data?.memoryEnabled && !query.data.projectRule && <p>项目尚未保存方向。</p>}
+                <div className="design-run-controls">
+                    {query.data?.memoryEnabled && !query.data.projectRule && <span>项目尚未保存方向</span>}
+                    {!!nodes.length && <Button size="small" onClick={() => onLocate(nodes)}>定位本版交付 · {nodes.length} 个节点</Button>}
+                    {cancelled ? <p>历史草稿与已执行的操作仍保留。请新建对话开始下一项任务。</p> : (
+                        <Popconfirm title="确定取消本次团队任务？" description="将停止后续阶段，未执行提案失效，已有画布操作会保留。"
+                            okText="取消任务" cancelText="保留任务" onConfirm={() => act("cancel", "", "取消团队任务")}>
+                            <Button size="small" type="text" danger disabled={busy}>取消团队任务</Button>
+                        </Popconfirm>
+                    )}
+                </div>
                 {rule && <details className="break-words">
                     <summary className="cursor-pointer">项目已保存方向 v{rule.revision} · {rule.choice}</summary>
                     <p>来自{rule.sourceCanvas === canvasId ? "本画布" : "画布 " + rule.sourceCanvas} · 方向 v{rule.directionVersion}</p>
@@ -165,11 +167,18 @@ export function DesignStages({ query, sequence, onTurn, actionHost, assistant, d
                 })}
                 {run.stages.map((s) => (
                     <div className="design-timeline-step" key={s.key} data-complete={!!s.version && !s.historyOnly && s.key !== issue?.key}>
-                        <strong>{s.owner} · {stageActivity(run, s)}</strong>
-                        {!pending && !cancelled && !run.review?.repeated && !s.historyOnly && s.version && !issue && !run.review?.error && s.version < 3 &&
-                            rework(s.key, "重新处理：" + s.task, "返工")}
+                        <div className="design-step-heading">
+                            <strong>{s.owner} · <span>{stageActivity(run, s)}</span></strong>
+                            {!pending && !cancelled && !run.review?.repeated && !s.historyOnly && s.version && !issue && !run.review?.error && s.version < 3 &&
+                                rework(s.key, "重新处理：" + s.task, "返工")}
+                        </div>
                         <p>{s.task}</p>
-                        {stageHandoffs(run, s).map(target => <p key={target.key}>已交给 {target.owner} · {target.task}</p>)}
+                        <ul className="design-step-links">
+                            {stageHandoffs(run, s).map(target => <li key={target.key}>
+                                <span>已交给 {target.owner}</span>
+                                <span>{target.task}</span>
+                            </li>)}
+                        </ul>
                         {run.usage?.filter(u => u.stage === s.key && s.version && u.version === s.version &&
                             (!u.status || u.status === "done") && byTurn.has(u.turnId)).map(u =>
                             <Button key={u.turnId} size="small" onClick={() => onTurn(u.turnId)}>查看交付 v{s.version}</Button>)}
@@ -202,7 +211,7 @@ export function DesignStages({ query, sequence, onTurn, actionHost, assistant, d
                     {sequence.notice && <p role="alert">{sequence.notice}</p>}
                     {!cancelled && exhausted && <p role="alert">团队模型请求已达上限，请新建对话。</p>}
                     {!cancelled && issue && <div role="alert">
-                        <p>{failed?.owner} · {issue.truncated ? "回复被截断，草稿不完整。" : "草稿未通过格式检查。"}后续阶段尚未开始。</p>
+                        <p>{failed?.owner} · {issue.truncated ? "回复被截断，草稿不完整。" : "暂时无法整理创作方案。"}后续阶段尚未开始。</p>
                         {last?.recovery && <p>自动{last.recovery === "continue" ? "续写" : "修复"}后仍未通过检查。</p>}
                         {!exhausted && <div className="flex flex-wrap gap-2">
                             {issue.retry && <Button type="primary" size="small" disabled={busy} onClick={() => act("redo", issue.key, "修复草稿格式")}>修复一次</Button>}
@@ -237,7 +246,7 @@ export function DesignStages({ query, sequence, onTurn, actionHost, assistant, d
                             const text = String(new FormData(event.currentTarget).get("requirements") ?? "").trim();
                             act("requirements", text, text ? "更新后续阶段要求：" + text : "清空后续阶段要求");
                         }}>
-                            <Input.TextArea aria-label="后续阶段要求" name="requirements" maxLength={1000} rows={2}
+                            <Input.TextArea aria-label="后续阶段要求" placeholder="例如，后续插画统一使用暖色调" name="requirements" maxLength={1000} rows={2}
                                 disabled={busy} defaultValue={run.requirements} />
                             <Button size="small" htmlType="submit" disabled={busy}>保存要求</Button>
                         </form>
@@ -246,6 +255,7 @@ export function DesignStages({ query, sequence, onTurn, actionHost, assistant, d
                         <p>后续阶段已暂停。恢复后仍需手动继续。</p>
                         <Button size="small" disabled={busy} onClick={() => act("resume", "", "恢复团队协作")}>恢复协作</Button>
                     </>}
+                    <div className="design-stage-controls">
                     {next && run.canStartSequence && <label>协作方式
                         <select aria-label="协作方式" disabled={busy} value={sequence.mode}
                             onChange={e => sequence.setMode(e.target.value as typeof sequence.mode)}>
@@ -262,6 +272,7 @@ export function DesignStages({ query, sequence, onTurn, actionHost, assistant, d
                     </>}
                     {next && !continuous && <Button type="primary" size="small" disabled={busy} onClick={() => act("next", "", interrupted ? "重试当前阶段" : "继续下一阶段")}>{interrupted ? "重试当前阶段" : "继续下一阶段"}</Button>}
                     {next && <Button size="small" disabled={busy} onClick={() => act("pause", "", "暂停团队协作")}>暂停协作</Button>}
+                    </div>
                     {!cancelled && run.review?.error && !run.review.repeated && (
                         run.stages.some((s) => s.key === "review" && (s.version ?? 0) < 3) && run.reviewRetry !== false
                             ? <Button size="small" disabled={busy} onClick={() => act("redo", "review", "修复评审格式")}>修复评审</Button>

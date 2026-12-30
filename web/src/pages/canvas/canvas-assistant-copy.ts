@@ -392,6 +392,13 @@ const ASSISTANT_TOOL_ACTIVITY: Record<string, [string, string]> = {
     skill_script_run: ["正在准备技能脚本。", "已完成技能脚本操作"],
 };
 
+/** 仅使用已知工具的成功回执，不将模型参数或工具输出拼进进度栏。 */
+export function completedToolLabel(event: AgentLifecycleEvent) {
+    const key = event.toolName?.replaceAll(".", "_");
+    return event.phase === "tool_end" && event.success === true && key && Object.hasOwn(ASSISTANT_TOOL_ACTIVITY, key)
+        ? ASSISTANT_TOOL_ACTIVITY[key][1] : undefined;
+}
+
 /** 只显示官方活动和已核对的操作回执，不把工具完成等同于创作质量验收。 */
 export function assistantLifecycleText(event: Pick<AgentLifecycleEvent, "phase" | "toolName" | "success" | "stage" | "saved" | "total"> | string | null | undefined): string | null {
     const phase = typeof event === "string" ? event : event?.phase;

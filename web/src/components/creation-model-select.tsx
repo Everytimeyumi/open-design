@@ -1,24 +1,27 @@
 import { Button, Dropdown, Select } from "antd";
 import { RefreshCw, SlidersHorizontal } from "lucide-react";
-import { codexImageInputError, creationModels, isCodexModel, type CreationKind } from "@/lib/creation-models";
+import { CODEX_REFERENCE_LIMIT, codexImageInputError, creationModels, isCodexModel, type CreationKind } from "@/lib/creation-models";
 import { modelCompatibilityError, type ModelRequirements } from "@/lib/model-selection";
-import { refreshInventory, useInventory } from "@/services/creation-inventory";
+import { editTools, setEditPreference, useEditPreference, refreshInventory, useInventory, type EditTool } from "@/services/creation-inventory";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 
 type Props = {
-    requirements?: ModelRequirements; kind: CreationKind; value: string; onChange: (value: string) => void;
+    tool?: EditTool; requirements?: ModelRequirements; kind: CreationKind; value: string; onChange: (value: string) => void;
     disabled?: boolean; compact?: boolean; className?: string; onManage?: () => void;
 };
 
 /** 两种引擎共享搜索与分组，已失效的选择保留提示，禁止替换成首项。 */
-export function CreationModelSelect({ requirements, kind, value, onChange, disabled, compact, className, onManage }: Props) {
+export function CreationModelSelect({ tool, requirements, kind, value, onChange, disabled, compact, className, onManage }: Props) {
     const config = useEffectiveConfig();
     const { inventory, loading, error } = useInventory();
-    const choices = creationModels(config, inventory, kind, value).map(choice => {
+    const remembered = useEditPreference(tool || "reference");
+    const candidate = requirements?.input?.imageCount && !isCodexModel(value)
+        ? inventory?.models?.find(m => m.imageInput) : undefined;
+    const choices = creationModels(config, inventory, kind, candidate ? "codex:" + candidate.model : value).map(choice => {
         if (choice.disabled || !requirements) return choice;
         const input = requirements.input;
         const reason = isCodexModel(choice.value)
-            ? codexImageInputError(input)
+            ? codexImageInputError(kind === "assistant" && input ? { ...input, textCount: 1 } : input, true, inventory?.models?.find(m => "codex:" + m.model === choice.value)?.imageInput, kind === "image" && (!tool || tool === "reference") ? CODEX_REFERENCE_LIMIT : 1)
             : modelCompatibilityError(config, choice.value, { ...requirements, options: undefined, imageSize: undefined });
         return reason ? { ...choice, disabled: true, title: reason } : choice;
     });
@@ -40,6 +43,11 @@ export function CreationModelSelect({ requirements, kind, value, onChange, disab
         labelRender={() => current ? current.label + " · " + current.channel.split(" · ")[0] : ""}
         popupRender={menu => <div style={{ maxWidth: "min(400px, 88vw)" }}>
             {menu}
+            {tool && current && <Button size="small" type="text" disabled={!!current.disabled && remembered !== value}
+                onMouseDown={event => event.preventDefault()}
+                onClick={() => setEditPreference(tool, remembered === value ? "" : value)}>
+                {remembered === value ? "以后跟随默认" : "将当前模型设为" + editTools[tool] + "默认"}
+            </Button>}
             {error && <div role="status" className="px-3 py-1 text-xs">{error}</div>}
             <div className="flex items-center justify-between gap-2 border-t border-foreground/10 pt-1" onMouseDown={e => e.preventDefault()}>
                 <Button size="small" type="text" loading={loading} onClick={() => void refreshInventory()} icon={<RefreshCw size={12} />}>刷新 Codex</Button>
@@ -51,7 +59,7 @@ export function CreationModelSelect({ requirements, kind, value, onChange, disab
         {picker}
         <Dropdown trigger={["click"]} disabled={disabled} menu={{
             selectable: true, selectedKeys: [value],
-            items: engines.map(m => ({ key: "codex:" + m.model, label: m.model })),
+            items: engines.map(m => ({ key: "codex:" + m.model, label: m.model, disabled: !!requirements?.input?.imageCount && !m.imageInput })),
             onClick: ({ key }) => onChange(key),
         }}>
             <Button size="small" type="text" title="执行生图的 Codex 模型" aria-label="执行生图的 Codex 模型"

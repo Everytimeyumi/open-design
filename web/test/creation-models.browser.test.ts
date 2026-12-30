@@ -22,7 +22,15 @@ test("单个选择器可交叉调用两个对话引擎和两个图片引擎", as
             if (path === "/") return route.fulfill({ contentType: "text/html", body: '<meta charset="utf-8"><div id="app"></div><script type="module" src="/app.js"></script>' });
             if (path === "/app.js") return route.fulfill({ contentType: "application/javascript", body: js });
             if (path.endsWith("/ui-session")) return ok({ token: "fake-session" });
-            if (path.endsWith("/inventory")) return ok({ connected: true, models: [{ model: "demo", efforts: [], imageInput: false }, { model: "second", efforts: [], imageInput: false }] });
+            if (path.endsWith("/inventory")) return ok({ connected: true, models: [{ model: "demo", efforts: [], imageInput: false }, { model: "second", efforts: [], imageInput: true }] });
+            if (path.includes("/codex/") && req.postDataJSON()?.source) {
+                const body = req.postDataJSON();
+                expect(body.source).toStartWith("iVBOR");
+                expect(body.model).toBe("second");
+                if (path.endsWith("/chat")) return ok({ text: "反推完成" });
+                expect(body.confirmed).toBe(true);
+                return ok({ verified: body.message !== "light", png: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" });
+            }
             if (path.endsWith("/chat")) {
                 const body = req.postDataJSON();
                 expect(body.schemaVersion).toBe(2);
@@ -36,7 +44,8 @@ test("单个选择器可交叉调用两个对话引擎和两个图片引擎", as
                     nodeCalls++;
                     expect(body).toMatchObject({ agentId: "director", model: "demo", effort: "", confirmed: true, selectedIds: [] });
                     if (nodeCalls === 1) return route.fulfill({ json: { code: 503, reason: "usage_unavailable" } });
-                    return ok({ verified: nodeCalls === 3, png: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" });
+                    if (nodeCalls === 3) return route.fulfill({ json: { code: 503, reason: "unsafe_thread" } });
+                    return ok({ verified: nodeCalls === 4, png: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" });
                 }
                 calls.push(path + " " + body.model);
                 expect(body.message || body.prompt).toBe("test prompt " + (calls.length - 1));
@@ -57,7 +66,7 @@ test("单个选择器可交叉调用两个对话引擎和两个图片引擎", as
                 await button("对话").click();
                 await page.locator("output").filter({ hasText: "test prompt " + (chat === "demo" ? (image === "paint" ? 3 : 1) : (image === "paint" ? 7 : 5)) }).waitFor();
                 await button("生图").click();
-                expect(await page.getByRole("dialog").count()).toBe(0);
+                expect(await page.getByRole("dialog", { name: "生成设置" }).count()).toBe(1);
                 await choose("生图模型", image);
                 await page.getByRole("button", { name: /确认生成/ }).click();
                 if (image === "Codex Image") {
@@ -83,12 +92,38 @@ test("单个选择器可交叉调用两个对话引擎和两个图片引擎", as
         await page.getByRole("alert").filter({ hasText: "未取得可核验" }).waitFor();
         expect(await page.getByText("作为新节点插入画布").count()).toBe(0);
         await button("节点生成").click();
+        await page.getByRole("alert").filter({ hasText: "已在生成前停止" }).waitFor();
+        await button("节点生成").click();
         await page.getByText("作为新节点插入画布").waitFor();
         expect(await page.getByRole("dialog").count()).toBe(0);
         expect(await page.locator("body").getAttribute("data-inserted")).toBeNull();
         await page.getByText("作为新节点插入画布").click();
         await page.locator('body[data-inserted="image/png"]').waitFor();
-        expect(nodeCalls).toBe(3);
+        await button("蒙版测试").click();
+        const pixels = await page.getByAltText("Codex 生成预览").evaluate(async element => {
+            const image = element as HTMLImageElement;
+            await image.decode();
+            const ctx = document.createElement("canvas").getContext("2d")!;
+            ctx.drawImage(image, 0, 0);
+            return Array.from(ctx.getImageData(0, 0, 2, 1).data);
+        });
+        expect(pixels).toEqual([0, 0, 0, 255, 255, 0, 0, 255]);
+        await button("关闭").click();
+        await button("打光测试").click();
+        await page.getByRole("alert").filter({ hasText: "未能核验参考图来源" }).waitFor();
+        await page.getByAltText("Codex 生成预览").waitFor();
+        await page.getByText("作为新节点插入画布").waitFor();
+        await button("关闭").click();
+        await button("反推测试").click();
+        await page.locator("textarea").filter({ hasText: "反推完成" }).first().waitFor();
+        await button("关闭").click();
+        await button("编辑选模").click();
+        await choose("生图模型", "Codex Image");
+        const section = page.locator('section[data-model="codex:second"]');
+        await section.getByRole("combobox").click();
+        await page.getByText("将当前模型设为局部重绘默认").click();
+        await page.locator('section[data-default="codex:second"]').waitFor();
+        expect(nodeCalls).toBe(4);
         expect(efforts).toEqual(["", ""]);
         expect(calls).toEqual([a, c, a, d, b, c, b, d]);
     } finally { await browser.close(); }

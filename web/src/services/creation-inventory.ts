@@ -71,3 +71,21 @@ export function setCodexDefault(kind: CreationKind, value: string) {
     localStorage.setItem(key(kind), value);
     subscribers.forEach(fn => fn());
 }
+
+export function currentEditModel(tool: EditTool) {
+    try { return editPreference(tool) || localStorage.getItem(key("image")) || ""; } catch { return ""; }
+}
+export const editTools = { mask: "局部重绘", emotion: "表情调整", reference: "引用生成", angle: "多角度", lighting: "打光", texture: "质感调整", enhance: "AI 高清重绘" };
+export type EditTool = keyof typeof editTools;
+
+/** 按本机用户保存工具偏好，不写入项目或凭据配置。 */
+export function editPreference(tool: EditTool) {
+    try { return localStorage.getItem(key("image") + "." + tool) || ""; } catch { return ""; }
+}
+export function setEditPreference(tool: EditTool, value: string) {
+    localStorage.setItem(key("image") + "." + tool, value);
+    subscribers.forEach(fn => fn());
+}
+export function useEditPreference(tool: EditTool) {
+    return useSyncExternalStore(subscribe, () => editPreference(tool), () => "");
+}

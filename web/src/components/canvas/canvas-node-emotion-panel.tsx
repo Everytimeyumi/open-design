@@ -22,6 +22,7 @@ import {
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 
 export type CanvasImageEmotionPayload = CanvasEmotionParams & {
+    model?: string;
     label: string;
     prompt: string;
     sourceDataUrl: string;

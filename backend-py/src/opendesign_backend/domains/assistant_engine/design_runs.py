@@ -892,7 +892,7 @@ class StageTurn:
         self.run = record(self.conn, self.scope, self.run, self.key, owner, reply, usage=usage, authority=(nodes, assets))
         issue = self.run.get("invalidDraft")
         if issue:
-            reason = "回复被截断" if issue["truncated"] else "草稿格式不符合要求"
+            reason = "回复被截断" if issue["truncated"] else "暂时无法整理创作方案"
             return "团队已暂停，" + reason + "。请在下方查看处理方式。"
         if self.key == "review":
             report = self.run["review"]

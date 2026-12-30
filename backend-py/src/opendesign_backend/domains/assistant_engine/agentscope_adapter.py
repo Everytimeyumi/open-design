@@ -1002,15 +1002,13 @@ class _TeamTranslator:
         # 只将成功的原文交给宿主。对外事件仍遵循摘要上限。
         if status == "completed" and self.on_result is not None:
             self.on_result(active["delegationId"], active["memberAgentId"], text)
-        if len(text) > _REPLY_CAP:
-            text = text[:_REPLY_CAP]
-            if status == "completed":
-                status = "truncated"
+        summary_truncated = len(text) > _REPLY_CAP
+        text = text[:_REPLY_CAP]
         return EngineEvent("delegate", {"phase": "end", "delegationId": active["delegationId"],
                                         "memberAgentId": active["memberAgentId"],
                                         "memberName": active["memberName"],
                                         "prompt": active["prompt"], "status": status,
-                                        "reply": text})
+                                        "summaryTruncated": summary_truncated, "reply": text})
 
     async def translate(self, evt):
         if isinstance(evt, ReplyStartEvent):

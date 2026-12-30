@@ -2,7 +2,7 @@ import { Button, Select, Tooltip } from "antd";
 import { ArrowUp, Square, X, Paperclip, Sparkles, ListTodo } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { CanvasResourceMentionTextarea, type MemberMention } from "@/components/canvas/canvas-resource-mention-textarea";
+import { CanvasResourceMentionTextarea } from "@/components/canvas/canvas-resource-mention-textarea";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { AssistantPermissionMode } from "@/services/api/agent-assistant";
 import { PERMISSION_RANK, type AssistantPermissionCeiling } from "@/services/api/assistant-agents";
@@ -39,8 +39,6 @@ type Props = {
     onFiles?: (files: File[]) => void;
     onOpenSkills?: () => void;
     onOpenReferences?: () => void;
-    memberMentions?: MemberMention[];
-    memberPicker?: React.ReactNode;
     inputContent?: React.ReactNode;
     /** 输入框底部模型旁的上下文用量入口。 */
     contextUsage?: React.ReactNode;
@@ -49,6 +47,7 @@ type Props = {
     permissionCeiling?: AssistantPermissionCeiling;
     permissionLocked?: boolean;
     teamAgent?: boolean;
+    team?: boolean;
     fixedModel?: string;
     sessionPicker?: SessionPicker;
     imageAction?: React.ReactNode;
@@ -77,14 +76,13 @@ export function CanvasAssistantComposer({
     onFiles,
     onOpenSkills,
     onOpenReferences,
-    memberPicker, memberMentions,
     inputContent,
     contextUsage,
     permissionMode = "canvas",
     permissionCeiling = "full-access",
     permissionLocked,
     teamAgent,
-    fixedModel, sessionPicker, imageAction,
+    team, fixedModel, sessionPicker, imageAction,
     onPermissionChange,
     focusSignal,
 }: Props) {
@@ -131,7 +129,6 @@ export function CanvasAssistantComposer({
 
             <div className="canvas-assistant-input" style={{ height: height + 14 }}>
                 <CanvasResourceMentionTextarea
-                    memberMentions={memberMentions}
                     ref={textareaRef}
                     value={value}
                     references={references}
@@ -159,13 +156,12 @@ export function CanvasAssistantComposer({
                 {onFiles ? <Tooltip title="添加参考素材"><Button type="text" size="small" aria-label="添加参考素材" disabled={disabled || inputBusy} icon={<Paperclip size={15} />} onClick={() => fileInput.current?.click()} /></Tooltip> : null}
                 {onOpenSkills ? <Tooltip title="选择技能"><Button type="text" size="small" aria-label="选择技能" disabled={disabled} icon={<Sparkles size={15} />} onClick={onOpenSkills} /></Tooltip> : null}
                 {imageAction}
-                {memberPicker}
                 {onOpenReferences ? <Button type="text" size="small" disabled={disabled} onClick={onOpenReferences}>画布素材</Button> : null}
             </div>
             <div className="canvas-assistant-composer-footer">
                 <div className="canvas-assistant-composer-settings">
                 {contextUsage}
-                <CanvasAssistantModelPicker session={sessionPicker} fixed={fixedModel} busy={disabled || streaming || Boolean(modelBusy)} />
+                <CanvasAssistantModelPicker team={team} session={sessionPicker} fixed={fixedModel} busy={disabled || streaming || Boolean(modelBusy)} />
                 {planArmed ? <Tooltip title="这条消息只做调研和计划，不会改动画布"><span className="canvas-assistant-plan-model"><ListTodo className="size-3" aria-hidden="true" />计划模型</span></Tooltip> : null}
                 {onPermissionChange ? <Tooltip title={permissionHint}>
                     <Select className="canvas-assistant-permission" size="small" variant="borderless" aria-label="助手权限" value={permissionValue} disabled={disabled || permissionLocked || permissionOptions.length <= 1}

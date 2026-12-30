@@ -17,6 +17,14 @@ if (mixed) useConfigStore.getState().replaceConfig({ ...defaultConfig, imageMode
     channels: [createModelChannel({ id: "scope", name: "ModelScope", apiKey: "fake-test-only", models: ["chat", "paint"],
         modelProfiles: [{ model: "chat", capability: "text", protocol: "chat-completion" },
             { model: "paint", capability: "image", protocol: "modelscope-image" }] })] });
+const images = location.hash === "#refs" ? ["red", "blue"].map(id => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 2;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = id;
+    ctx.fillRect(0, 0, 2, 2);
+    return { id, nodeId: id, label: id, title: "生成结果", previewUrl: canvas.toDataURL(), kind: "image" as const, active: true };
+}) : [];
 function Harness() {
     const assistant = useCanvasAssistant({ canvasId: "approval-test" });
     Object.assign(window, {
@@ -29,7 +37,7 @@ function Harness() {
     return <App><div style={{ height: "100vh", display: "flex" }}>
         <ImageCreationProvider canvasId="approval-test" disabled={!mixed} manage={() => {}} insert={async () => true}
             submit={async (model, prompt) => { await fetch("/mock-submit", { method: "POST", body: JSON.stringify({ model, prompt }) }); }}>
-        <CanvasAssistantSidebar onCodexInsert={mixed ? async () => true : undefined} assistant={assistant} canvasTitle="审批弹窗测试" dockable readOnly={false} selectedNodeIds={location.search === "?design" ? ["poster"] : []} references={[]}
+        <CanvasAssistantSidebar onCodexInsert={mixed ? async () => true : undefined} assistant={assistant} canvasTitle="审批弹窗测试" dockable readOnly={false} selectedNodeIds={location.search === "?design" ? ["poster"] : []} references={images}
             onLocateNodes={(ids) => { (window as any).__located = ids; }}
             onRunProposal={(proposal) => {
                 (window as any).__approvedProposal = proposal.proposalId;

@@ -4,7 +4,7 @@ import { assistantModelOptions, resolveAssistantModel } from "@/lib/assistant-mo
 import { modelDisplayName, resolveModelChannel, useConfigStore } from "@/stores/use-config-store";
 
 export type SessionPicker = { value: string; change: (value: string) => void; manage: () => void };
-export function CanvasAssistantModelPicker({ busy, fixed, session }: { busy: boolean; fixed?: string; session?: SessionPicker }) {
+export function CanvasAssistantModelPicker({ busy, fixed, session, team }: { team?: boolean; busy: boolean; fixed?: string; session?: SessionPicker }) {
     const config = useConfigStore((state) => state.config);
     const selected = resolveAssistantModel(config);
     const options = assistantModelOptions(config).map((value) => ({
@@ -28,7 +28,12 @@ export function CanvasAssistantModelPicker({ busy, fixed, session }: { busy: boo
             value={selected || undefined}
             placeholder={options.length ? "选择助手模型" : "暂无可用模型"}
             options={options}
-            disabled={busy || options.length === 0}
+            disabled={busy || (!team && options.length === 0)}
+            popupRender={team ? menu => <>{menu}
+                <div className="border-t border-border px-3 py-2 text-xs leading-5 text-muted-foreground">
+                    团队阶段仅支持 API 模型。<br />使用 Codex 登录模型，请切换到通用助手。
+                </div>
+            </> : undefined}
             placement="topLeft"
             popupMatchSelectWidth={false}
             onChange={(value) => {

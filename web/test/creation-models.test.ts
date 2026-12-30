@@ -39,3 +39,11 @@ test("多个 Codex 对话模型只提供一个生图入口，保留指定的执�
     expect(creationModels(config, inventory, "assistant").map(c => c.value)).toEqual(["codex:demo", "codex:other", "scope::chat"]);
     expect(creationModels(config, inventory, "image", "codex:other").map(c => c.value)).toEqual(["codex:other", "scope::paint"]);
 });
+
+test("单图编辑须明确支持输入，多图及混合引用禁止提交", () => {
+    const input = { textCount: 1, imageCount: 1, videoCount: 0, audioCount: 0, characterCount: 0 };
+    expect(codexImageInputError(input, true, true)).toBe("");
+    for (const key of Object.keys(input)) {
+        expect(codexImageInputError({ ...input, [key]: 2 }, true, true)).toBeTruthy();
+    }
+});

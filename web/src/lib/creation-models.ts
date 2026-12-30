@@ -37,9 +37,12 @@ export function creationModels(config: AiConfig, inventory: Inventory | undefine
 
 
 /** 画布预检把用户输入的提示词也计作一份文本。只有额外的内容才是引用。 */
-export function codexImageInputError(input?: ModelInputSummary, hasPrompt = true) {
+export const CODEX_REFERENCE_LIMIT = 8;
+export function codexImageInputError(input?: ModelInputSummary, hasPrompt = true, imageInput = false, limit = 1) {
     if (!input) return "";
-    const refs = input.imageCount + input.videoCount + input.audioCount + input.characterCount;
+    if (input.imageCount > limit) return `最多发送 ${limit} 张，请在系列创作中筛选参考图。`;
+    if (input.imageCount && !imageInput) return "当前执行模型未确认支持图片输入，请切换模型。";
+    const refs = input.videoCount + input.audioCount + input.characterCount;
     return refs > 0 || input.textCount > Number(hasPrompt)
-        ? "Codex 文生图暂不支持画布参考素材，请移除引用或选择其他模型。" : "";
+        ? "Codex 图片工具不支持额外文字、角色、音频或视频引用，请移除引用或选择其他模型。" : "";
 }

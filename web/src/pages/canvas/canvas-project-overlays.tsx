@@ -187,7 +187,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                         storageKey={angleNode.metadata?.storageKey}
                         onClose={() => setAngleNodeId(null)}
                         onConfirm={(params) => {
-                            void generateAngleNode(angleNode, params);
+                            void generateAngleNode(angleNode, params, true);
                         }}
                     />
                 </CanvasNodePanelOverlay>
