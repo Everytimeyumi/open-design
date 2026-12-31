@@ -18,6 +18,10 @@ Connect **ModelScope** or another provider for text, vision, image editing, vide
 
 **From brief to short film.** Follow the connections from left to right. The story and art direction feed into a shot list. Compare the reference frame with the video on the right to check that the kitten and lighting stay consistent.
 
+![In-canvas Agent sidebar: team "短片组" processing, with Storyboard Planner, Art Director, and Edit Director all active](docs/assets/readme/screenshots/06-agent-team-demo.png)
+
+**The film team at work.** The shot list stays on the canvas while the Agent sidebar shows the storyboard planner, art director and edit director working in parallel.
+
 <a id="start"></a>
 
 ## Quick start
@@ -121,9 +125,9 @@ In Assistants, create a team, describe its responsibilities and add enabled agen
 <details>
 <summary>Film team and generation approval example</summary>
 
-| Team editor drawer (persona and members) | In-canvas Agent sidebar (three team delegations) | Generation proposal card (actual run state) |
-| --- | --- | --- |
-| ![Team editor drawer with name, description, team persona, capability scope, model and skills, three team members, and Add member action](docs/assets/readme/screenshots/05-team-editor.png) | ![In-canvas Agent sidebar: team "短片组" processing, with Storyboard Planner, Art Director, and Edit Director all active](docs/assets/readme/screenshots/06-agent-team-demo.png) | ![Team-synthesized Confirm generation proposal card with model, 5 seconds, 16:9, 720p, English prompt, and confirmation button](docs/assets/readme/screenshots/06b-generation-proposal.png) |
+| Team editor drawer (persona and members) | Generation proposal card (actual run state) |
+| --- | --- |
+| ![Team editor drawer with name, description, team persona, capability scope, model and skills, three team members, and Add member action](docs/assets/readme/screenshots/05-team-editor.png) | ![Team-synthesized Confirm generation proposal card with model, 5 seconds, 16:9, 720p, English prompt, and confirmation button](docs/assets/readme/screenshots/06b-generation-proposal.png) |
 
 > Note: the proposal card screenshot comes from an actual run in which the Edit Director was marked incomplete and the team status was "partially completed"; the screenshot preserves that state as-is.
 

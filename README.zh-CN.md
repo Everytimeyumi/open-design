@@ -18,6 +18,10 @@
 
 **从简报到短片**　沿着连线从左往右看。左侧写下小猫的故事和美术设定，中间把故事拆成分镜，右侧对照首帧与视频，检查角色和光线是否连贯。
 
+![画布内 Agent 侧栏：团队「短片组」正在处理，分镜策划师、美术指导、剪辑导演同时处理中](docs/assets/readme/screenshots/06-agent-team-demo.png)
+
+**短片组如何分工**　左侧是画布上的分镜脚本，右侧是短片组的工作进度。分镜策划师、美术指导和剪辑导演同时处理各自的任务。
+
 <a id="start"></a>
 
 ## 快速开始
@@ -121,9 +125,9 @@ openDesign 的 Agent 运行时基于 **AgentScope**（Apache-2.0，SysML team of
 <details>
 <summary>短片团队与生成审批示例</summary>
 
-| 团队编辑抽屉（团队人设与成员） | 画布 Agent 侧栏（团队发起 3 次委派） | 生成提案确认卡（真实运行状态） |
-| --- | --- | --- |
-| ![团队编辑抽屉：名称、描述、团队人设、能力范围、模型与技能、3 位团队成员与添加成员入口](docs/assets/readme/screenshots/05-team-editor.png) | ![画布内 Agent 侧栏：团队「短片组」正在处理，分镜策划师、美术指导、剪辑导演同时处理中](docs/assets/readme/screenshots/06-agent-team-demo.png) | ![团队汇总后的「确认生成」提案卡：模型、5 秒、16:9、720p、英文提示词与确认按钮](docs/assets/readme/screenshots/06b-generation-proposal.png) |
+| 团队编辑抽屉（团队人设与成员） | 生成提案确认卡（真实运行状态） |
+| --- | --- |
+| ![团队编辑抽屉：名称、描述、团队人设、能力范围、模型与技能、3 位团队成员与添加成员入口](docs/assets/readme/screenshots/05-team-editor.png) | ![团队汇总后的「确认生成」提案卡：模型、5 秒、16:9、720p、英文提示词与确认按钮](docs/assets/readme/screenshots/06b-generation-proposal.png) |
 
 > 说明：提案卡截图来自一次真实运行，该轮中「剪辑导演」显示未完成、团队状态为「部分完成」，截图如实保留了这一状态。
 
