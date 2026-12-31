@@ -14,6 +14,10 @@
 
 通过 **ModelScope（魔搭社区）** 等渠道调用文本、视觉、图像、视频和音乐模型。项目与素材默认保存在本机。云端模型会收到请求所需的内容，调用可能计费。
 
+![小猫短片画布，创作简报与美术设定连接分镜脚本、参考首帧和视频](docs/assets/readme/screenshots/02-canvas-overview.png)
+
+**从简报到短片**　沿着连线从左往右看。左侧写下小猫的故事和美术设定，中间把故事拆成分镜，右侧对照首帧与视频，检查角色和光线是否连贯。
+
 <a id="start"></a>
 
 ## 快速开始
@@ -193,15 +197,11 @@ openDesign 的 Agent 运行时基于 **AgentScope**（Apache-2.0，SysML team of
 - **工程与安全**：AgentScope 单点防腐层由 import-linter 强制校验；提供机密扫描、公共文档审计、公开导出审计、结构预算、品牌审计脚本；诊断采集与脱敏诊断包导出；Electron 桌面打包与自动更新框架；插件 SDK、本地 HTTP API 与只读客户端写闸门。
 
 <details>
-<summary>更多桌面端截图与图注</summary>
+<summary>工作台截图</summary>
 
-以下截图均来自真实运行的 openDesign 桌面端（深色主题，1440×1260 内容区、2× DPR、2880×2520 输出），未对界面或结果做伪造、拼接；完整图注与更多说明见 [captions.md](docs/assets/readme/captions.md)。
+![首页工作台：新建画布入口、快捷创作入口与最近项目](docs/assets/readme/screenshots/01-home-overview.png)
 
-| 首页 / 工作台总览 | 自由无限画布 |
-| --- | --- |
-| ![首页工作台：新建画布入口、快捷创作入口与最近项目](docs/assets/readme/screenshots/01-home-overview.png) | ![无限画布：创作简报、分镜脚本、参考首帧与视频节点及连线](docs/assets/readme/screenshots/02-canvas-overview.png) |
-
-> 画布截图展示工作区中此前真实生成的猫咪图片与视频素材及其节点连线布局；这些素材用于呈现画布组织方式，并非某次新生成任务的实时结果。
+[更多图注 / Screenshot captions](docs/assets/readme/captions.md)
 
 </details>
 
@@ -343,10 +343,13 @@ node --test scripts/audit-secrets.test.mjs scripts/audit-brand.test.mjs scripts/
 
 ## 开源协议与致谢
 
-- **openDesign**：Apache License 2.0，Copyright 2026 EveryTime玉米。见根目录 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。
-- **Open AI Canvas**（[ddcat-ai/open-ai-canvas](https://github.com/ddcat-ai/open-ai-canvas)，MIT License，Copyright (c) 2026 ddcat and Open AI Canvas contributors）：本项目 66 个 `plugin-packages/*` 声明式协议插件派生自该项目，相关包内保留上游 MIT 声明；`plugins/opendesign-skills` 也保留 MIT 署名。
-- **AgentScope**（[agentscope-ai/agentscope](https://github.com/agentscope-ai/agentscope)，Apache-2.0，SysML team of Alibaba Tongyi Lab；[官方文档](https://docs.agentscope.io/)）：通过 `agentscope==2.0.13` 运行时依赖使用，仅由 `backend-py/src/opendesign_backend/domains/assistant_engine/agentscope_adapter.py` 单点适配。
-- 其余第三方组件、字体、模型与素材声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+**允许商用、修改和再分发。** openDesign 自有代码采用 [Apache License 2.0](LICENSE)，另有声明的部分遵循各自许可。
+
+- **分发软件或修改版**时，请附上许可证，保留适用的版权、专利、商标及[署名声明](NOTICE)，并在改过的文件中显著注明修改。完整要求见协议第 4 条。
+- **仅使用工具创作或提供在线服务**，且未分发软件时，协议不要求公开署名。欢迎注明「使用 openDesign（© 2026 EveryTime玉米）创作」。这行致谢不能替代分发时的许可声明。
+- **使用者负责**确认输入素材、模型服务和输出内容的授权，并对自己的使用及发布行为依法负责。软件按现状提供，不保证生成内容不侵权。担保排除和责任限制见协议第 7、8 条，法律规定不得免除的责任仍适用。
+
+感谢 [Open AI Canvas](https://github.com/ddcat-ai/open-ai-canvas) 和 [AgentScope](https://github.com/agentscope-ai/agentscope)。插件、字体、媒体组件及素材的许可见[第三方声明](THIRD_PARTY_NOTICES.md)。
 
 ## 贡献、安全与治理
 

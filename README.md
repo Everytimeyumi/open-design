@@ -14,6 +14,10 @@
 
 Connect **ModelScope** or another provider for text, vision, image editing, video and music. Projects and assets stay on your device by default. Cloud models receive the content needed for each request and may incur charges.
 
+![Kitten short film with a brief, art direction, storyboard, reference frame and video connected on the canvas](docs/assets/readme/screenshots/02-canvas-overview.png)
+
+**From brief to short film.** Follow the connections from left to right. The story and art direction feed into a shot list. Compare the reference frame with the video on the right to check that the kitten and lighting stay consistent.
+
 <a id="start"></a>
 
 ## Quick start
@@ -193,15 +197,11 @@ Canvases, projects, assets, tasks, and model configuration live in the local wor
 - **Engineering and security**: AgentScope anti-corruption layer enforced by import-linter; secret scanning, public-doc audit, public-export audit, structure-budget, and brand audit scripts; diagnostics collection and redacted diagnostic-bundle export; Electron desktop packaging and auto-update framework; plugin SDK, local HTTP API, and read-only client write gate.
 
 <details>
-<summary>More desktop screenshots and captions</summary>
+<summary>Workspace screenshot</summary>
 
-All screenshots below come from the real openDesign desktop app (dark theme, 1440×1260 content area, 2× DPR, 2880×2520 output). No UI or result was fabricated or composited. See [captions.md](docs/assets/readme/captions.md) for full bilingual captions and additional notes.
+![Home workspace with new canvas, quick actions, and recent projects](docs/assets/readme/screenshots/01-home-overview.png)
 
-| Home / workspace overview | Freeform infinite canvas |
-| --- | --- |
-| ![Home workspace with new canvas, quick actions, and recent projects](docs/assets/readme/screenshots/01-home-overview.png) | ![Infinite canvas with creative brief, storyboard script, reference frame, video node, and connections](docs/assets/readme/screenshots/02-canvas-overview.png) |
-
-> The canvas screenshot shows cat image and video assets genuinely generated earlier in the workspace, arranged with nodes and connections; they demonstrate the canvas layout rather than a live result from a new generation run.
+[更多图注 / Screenshot captions](docs/assets/readme/captions.md)
 
 </details>
 
@@ -343,10 +343,13 @@ Some browser tests depend on Playwright / Chromium and local system dependencies
 
 ## License and Acknowledgements
 
-- **openDesign**: Apache License 2.0, Copyright 2026 EveryTime玉米. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
-- **Open AI Canvas** ([ddcat-ai/open-ai-canvas](https://github.com/ddcat-ai/open-ai-canvas), MIT License, Copyright (c) 2026 ddcat and Open AI Canvas contributors): 66 of this project's `plugin-packages/*` declarative protocol plugins are derived from it, and the upstream MIT notice is retained in those packages; `plugins/opendesign-skills` also retains MIT attribution.
-- **AgentScope** ([agentscope-ai/agentscope](https://github.com/agentscope-ai/agentscope), Apache-2.0, SysML team of Alibaba Tongyi Lab; [official documentation](https://docs.agentscope.io/)): used through the `agentscope==2.0.13` runtime dependency and adapted only by `backend-py/src/opendesign_backend/domains/assistant_engine/agentscope_adapter.py`.
-- Notices for other third-party components, fonts, models, and assets are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+**Commercial use, modification and redistribution are allowed.** The [Apache License 2.0](LICENSE) covers openDesign’s own code unless otherwise stated.
+
+- **When distributing the software or a modified version**, include the license, retain applicable copyright, patent, trademark and [attribution notices](NOTICE), and prominently mark changed files. See Section 4 for the full conditions.
+- **Using the tool to create work or run a service** without distributing the software does not require public credit. We welcome “Made with openDesign (© 2026 EveryTime玉米).” This credit cannot replace required distribution notices.
+- **Users are responsible** for checking rights to inputs, model services and outputs and for their own use and publication. The software is provided as is, with no guarantee that outputs are free of third-party claims. Sections 7 and 8 cover warranties and liability, subject to mandatory law.
+
+Thanks to [Open AI Canvas](https://github.com/ddcat-ai/open-ai-canvas) and [AgentScope](https://github.com/agentscope-ai/agentscope). See [Third-Party Notices](THIRD_PARTY_NOTICES.md) for plugins, fonts, media components and assets.
 
 ## Contributing, Security, and Governance
 
